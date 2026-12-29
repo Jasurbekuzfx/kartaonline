@@ -15,7 +15,8 @@ export interface ConnectedPlayerProfile {
   updatedAt: number;
 }
 
-const PORT = 3000;
+// Hosting (Render va h.k.) portni PORT o'zgaruvchisi orqali beradi
+const PORT = Number(process.env.PORT) || 3000;
 
 async function startServer() {
   const app = express();
