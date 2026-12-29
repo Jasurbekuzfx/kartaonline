@@ -3,6 +3,7 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
+import { OnlineGameManager, JoinPayload } from './onlineGame';
 
 export interface ConnectedPlayerProfile {
   socketId: string;
@@ -25,6 +26,8 @@ async function startServer() {
     cors: { origin: '*' },
     maxHttpBufferSize: 5 * 1024 * 1024, // 5MB for profile photo data URLs
   });
+
+  const games = new OnlineGameManager(io);
 
   // Authoritative Server State for Players & Room Members
   const playersByUserId = new Map<string, ConnectedPlayerProfile>();
@@ -107,6 +110,10 @@ async function startServer() {
         };
 
         playersByUserId.set(payload.userId, updated);
+        if (existing?.roomId && existing.roomId !== targetRoom) {
+          socket.leave(existing.roomId);
+          io.to(existing.roomId).emit('room:players', getRoomPlayers(existing.roomId));
+        }
 
         // Broadcast updated profile list to everyone so everyone sees each person's photo
         io.emit('players:sync', getActivePlayersList());
@@ -177,7 +184,23 @@ async function startServer() {
       }
     );
 
+    // ---------- Online o'yin ----------
+    socket.on('game:join', (payload: JoinPayload) => games.join(socket.id, payload));
+    socket.on('game:leave', (p: { userId: string; roomId: string }) => {
+      if (p?.userId && games.ownsSocket(p.userId, socket.id)) games.leave(p.userId, p.roomId);
+    });
+    socket.on('game:start', (p: { userId: string; roomId: string }) => {
+      if (p?.userId && games.ownsSocket(p.userId, socket.id)) games.startNow(p.userId, p.roomId);
+    });
+    socket.on('game:play', (p: { userId: string; roomId: string; cardIds: string[] }) => {
+      if (p?.userId && games.ownsSocket(p.userId, socket.id)) games.play(p.userId, p.roomId, p.cardIds);
+    });
+    socket.on('game:next', (p: { userId: string; roomId: string }) => {
+      if (p?.userId && games.ownsSocket(p.userId, socket.id)) games.nextRound(p.userId, p.roomId);
+    });
+
     socket.on('disconnect', () => {
+      games.disconnect(socket.id);
       const userId = socketToUserId.get(socket.id);
       if (userId) {
         socketToUserId.delete(socket.id);

@@ -83,14 +83,14 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
     e.preventDefault();
     const cleanName = newRoomName.trim() || 'Toshkent-2';
     const created: OnlineRoom = {
-      id: String(Math.floor(1000 + Math.random() * 9000)),
+      id: inviteCode,
       name: cleanName,
       currentPlayers: 1,
       maxPlayers: newRoomPlayers,
       modeLabel: newRoomMode,
       isPairMode: newRoomMode === 'Juftlik (2x2)' && newRoomPlayers === 4,
     };
-    setRooms([created, ...rooms]);
+    setRooms([created, ...rooms.filter((r) => r.id !== created.id)]);
     setShowCreateModal(false);
     onJoinRoom(created);
   };
@@ -182,7 +182,11 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                 <div className="flex items-center gap-3 text-xs text-slate-300 mt-0.5">
                   <span className="inline-flex items-center gap-1 tabular-nums font-medium">
                     <Users className="w-3.5 h-3.5 text-slate-400" />
-                    {room.currentPlayers}/{room.maxPlayers}
+                    {
+                      onlinePlayers.filter((p) => p.roomId === `Xona #${room.id}`)
+                        .length
+                    }
+                    /{room.maxPlayers}
                   </span>
                   <span aria-hidden="true" className="text-slate-600">·</span>
                   <span className="inline-flex items-center gap-1 text-slate-300">

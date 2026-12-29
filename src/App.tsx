@@ -50,7 +50,19 @@ export default function App() {
 
   const [onlinePlayers, setOnlinePlayers] = useState<RemotePlayerProfile[]>([]);
   const [coins, setCoins] = useState<number>(12450);
-  const [inviteCode] = useState<string>('T4K8Z1');
+  // Har bir o'yinchining o'z xona kodi (do'stlar shu kod bilan kiradi)
+  const [inviteCode] = useState<string>(() => {
+    const fresh = () => Math.random().toString(36).substring(2, 8).toUpperCase();
+    try {
+      const saved = localStorage.getItem('burkozel_invite_code');
+      if (saved) return saved;
+      const code = fresh();
+      localStorage.setItem('burkozel_invite_code', code);
+      return code;
+    } catch {
+      return fresh();
+    }
+  });
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [autoSortHand, setAutoSortHand] = useState<boolean>(true);
 
@@ -59,6 +71,7 @@ export default function App() {
   const [playerCount, setPlayerCount] = useState<2 | 3 | 4>(4);
   const [isPairMode, setIsPairMode] = useState<boolean>(false);
   const [roomTitle, setRoomTitle] = useState<string>('Xona 2841');
+  const [isOnlineGame, setIsOnlineGame] = useState<boolean>(false);
 
   // Connect to Real-Time Socket.IO Server on Mount
   useEffect(() => {
@@ -96,26 +109,30 @@ export default function App() {
   const handleStartQuickBotGame = () => {
     setRoomTitle('Xona 2841');
     multiplayerClient.joinRoom(playerName, playerPhotoUrl, 'Xona 2841');
+    setIsOnlineGame(false);
     setScreen('GAME_TABLE');
   };
 
   const handleJoinOnlineRoom = (room: OnlineRoom) => {
-    const title = `${room.name} #${room.id}`;
+    // Server xonani shu nom bilan taniydi: kod bilan kirgan do'st ham aynan shu xonaga tushadi
+    const title = `Xona #${room.id}`;
     setPlayerCount(room.maxPlayers);
     setIsPairMode(Boolean(room.isPairMode));
     setDifficulty(room.modeLabel === 'Tezkor o‘yin' ? 'kuchli' : 'ortacha');
     setRoomTitle(title);
     multiplayerClient.joinRoom(playerName, playerPhotoUrl, title);
+    setIsOnlineGame(true);
     setScreen('GAME_TABLE');
   };
 
   const handleQuickOnlineMatch = () => {
-    const title = 'Tezkor Xona 2841';
+    const title = 'Xona #TEZKOR';
     setPlayerCount(4);
     setIsPairMode(false);
     setDifficulty('ortacha');
     setRoomTitle(title);
     multiplayerClient.joinRoom(playerName, playerPhotoUrl, title);
+    setIsOnlineGame(true);
     setScreen('GAME_TABLE');
   };
 
@@ -184,6 +201,7 @@ export default function App() {
                       playerPhotoUrl,
                       title
                     );
+                    setIsOnlineGame(false);
                     setScreen('GAME_TABLE');
                   }}
                   onBack={() => setScreen('MENU')}
@@ -201,8 +219,12 @@ export default function App() {
                   isPairMode={isPairMode}
                   difficulty={difficulty}
                   autoSortHand={autoSortHand}
+                  isOnline={isOnlineGame}
                   onChangePlayerPhoto={handleUpdatePlayerPhoto}
-                  onExitToMenu={() => setScreen('MENU')}
+                  onExitToMenu={() => {
+                    multiplayerClient.syncProfile(playerName, playerPhotoUrl, null);
+                    setScreen('MENU');
+                  }}
                   onRewardCoins={(amt) => setCoins((c) => c + amt)}
                 />
               )}

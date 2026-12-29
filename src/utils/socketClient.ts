@@ -1,3 +1,4 @@
+import type { Card, Suit } from '../rules/burkozelRules';
 import { io, Socket } from 'socket.io-client';
 
 export interface RemotePlayerProfile {
@@ -17,6 +18,38 @@ export interface RealtimeChatMessage {
   senderPhotoUrl: string | null;
   text: string;
   time: string;
+}
+
+export interface OnlineSeatView {
+  name: string;
+  photoUrl: string | null;
+  avatar: string;
+  isBot: boolean;
+  handCount: number;
+  hand?: Card[];
+  roundPoints: number;
+  tricksWon: number;
+  penaltyPoints: number;
+  teamId?: number;
+}
+
+export interface OnlineGameState {
+  roomId: string;
+  phase: 'waiting' | 'playing' | 'resolving' | 'roundOver' | 'matchOver';
+  playerCount: 2 | 3 | 4;
+  isPairMode: boolean;
+  isHost: boolean;
+  mySeat: number;
+  seats: OnlineSeatView[];
+  deckCount: number;
+  trumpCard: Card | null;
+  trumpSuit: Suit;
+  turn: number;
+  lead: number;
+  winningIdx: number;
+  winningCards: Card[];
+  throws: { id: string; playerId: number; cards: Card[]; beatenPrevious: boolean }[];
+  roundNumber: number;
 }
 
 class MultiplayerClient {
@@ -105,6 +138,29 @@ class MultiplayerClient {
         roomId,
       });
     }
+  }
+
+  /** Online o'yin: server yuborgan o'yin holati va xatolarga obuna bo'lish */
+  public subscribeGame(
+    onState: (state: OnlineGameState) => void,
+    onError: (message: string) => void
+  ): () => void {
+    if (!this.socket) return () => {};
+    const socket = this.socket;
+    socket.on('game:state', onState);
+    socket.on('game:error', onError);
+    return () => {
+      socket.off('game:state', onState);
+      socket.off('game:error', onError);
+    };
+  }
+
+  /** Online o'yin harakatini serverga yuborish (userId avtomatik qo'shiladi) */
+  public emitGame(
+    event: 'game:join' | 'game:leave' | 'game:start' | 'game:play' | 'game:next',
+    payload: Record<string, unknown>
+  ) {
+    this.socket?.emit(event, { ...payload, userId: this.userId });
   }
 
   /** Xonadagi boshqa o'yinchilardan kelgan chat xabarlariga obuna bo'lish */

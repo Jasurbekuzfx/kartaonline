@@ -36,6 +36,7 @@ import { processProfileImageFile } from '../utils/imageUpload';
 import {
   multiplayerClient,
   RemotePlayerProfile,
+  OnlineGameState,
 } from '../utils/socketClient';
 
 export interface PlayerState {
@@ -79,6 +80,8 @@ interface GameTableViewProps {
   isPairMode: boolean;
   difficulty: BotDifficulty;
   autoSortHand: boolean;
+  /** true bo'lsa o'yin serverda boshqariladi (haqiqiy online o'yin) */
+  isOnline?: boolean;
   onChangePlayerPhoto: (dataUrl: string | null) => void;
   onExitToMenu: () => void;
   onRewardCoins: (amount: number) => void;
@@ -137,10 +140,11 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   playerPhotoUrl,
   onlinePlayers,
   currentUserId,
-  playerCount,
-  isPairMode,
+  playerCount: playerCountProp,
+  isPairMode: isPairModeProp,
   difficulty,
   autoSortHand,
+  isOnline = false,
   onChangePlayerPhoto,
   onExitToMenu,
   onRewardCoins,
@@ -176,14 +180,24 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   const [showChat, setShowChat] = useState<boolean>(false);
   const [showScoreDrawer, setShowScoreDrawer] = useState<boolean>(false);
   const [chatInput, setChatInput] = useState<string>('');
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'm1',
-      sender: 'Aziz',
-      text: 'Assalomu alaykum, hammaga omad!',
-      time: 'Hozir',
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() =>
+    isOnline
+      ? []
+      : [
+          {
+            id: 'm1',
+            sender: 'Aziz',
+            text: 'Assalomu alaykum, hammaga omad!',
+            time: 'Hozir',
+          },
+        ]
+  );
+
+  const [onlineState, setOnlineState] = useState<OnlineGameState | null>(null);
+  const prevOnlineRef = useRef<OnlineGameState | null>(null);
+  // Online o'yinda xona sozlamalari serverdan keladi
+  const playerCount = onlineState?.playerCount ?? playerCountProp;
+  const isPairMode = onlineState ? onlineState.isPairMode : isPairModeProp;
 
   const botTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -228,11 +242,9 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
   // Sync human player's photo & other connected online players' photos into the active seats in real time
   useEffect(() => {
+    if (isOnline) return;
     setPlayers((prev) => {
       if (prev.length === 0) return prev;
-      const otherHumans = onlinePlayers.filter(
-        (op) => op.userId !== currentUserId
-      );
       return prev.map((p, idx) => {
         if (idx === 0) {
           return {
@@ -241,26 +253,18 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             photoUrl: playerPhotoUrl,
           };
         }
-        const remotePeer = otherHumans[idx - 1];
-        if (remotePeer) {
-          return {
-            ...p,
-            userId: remotePeer.userId,
-            name: remotePeer.name || p.name,
-            photoUrl: remotePeer.photoUrl,
-          };
-        }
         return p;
       });
     });
   }, [playerPhotoUrl, playerName, onlinePlayers, currentUserId]);
 
   const getSeatPositionForPlayer = (
-    playerId: number
+    playerId: number,
+    count: number = playerCount
   ): 'bottom' | 'top' | 'left' | 'right' => {
     if (playerId === 0) return 'bottom';
-    if (playerCount === 2) return 'top';
-    if (playerCount === 3) return playerId === 1 ? 'left' : 'right';
+    if (count === 2) return 'top';
+    if (count === 3) return playerId === 1 ? 'left' : 'right';
     if (playerId === 1) return 'left';
     if (playerId === 2) return 'top';
     return 'right';
@@ -282,6 +286,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   };
 
   useEffect(() => {
+    if (isOnline) return;
     startNewMatch();
     return () => {
       if (botTimerRef.current) window.clearTimeout(botTimerRef.current);
@@ -316,9 +321,8 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
     const humanDisplayName = playerName || 'Javohir';
 
-    const otherHumans = onlinePlayers.filter(
-      (op) => op.userId !== currentUserId
-    );
+    // Bot o'yinida o'rindiqlarda faqat botlar o'tiradi (haqiqiy o'yinchilar online xonada)
+    const otherHumans: RemotePlayerProfile[] = [];
 
     const list: PlayerState[] = [
       {
@@ -447,6 +451,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   // - Agar hech kimda karta qolmagan va stolda yurish bo‘lmasa -> raundni yakunla
   // - Aks holda qo‘lida kartasi bor keyingi o‘yinchiga navbatni o‘tkaz
   useEffect(() => {
+    if (isOnline) return;
     if (players.length === 0 || showRoundModal || isResolvingTrick) return;
 
     const currentPlayer = players[turnIndex];
@@ -488,6 +493,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   // Bot Turn Automation
   useEffect(() => {
     if (
+      isOnline ||
       players.length === 0 ||
       showRoundModal ||
       isResolvingTrick ||
@@ -635,6 +641,13 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
     setSelectedCardIds([]);
     setErrorBanner(null);
+    if (isOnline) {
+      multiplayerClient.emitGame('game:play', {
+        roomId: roomTitle,
+        cardIds: selectedCards.map((c) => c.id),
+      });
+      return;
+    }
     executeCardPlay(0, selectedCards);
   };
 
@@ -869,6 +882,147 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     setIsMatchOver(matchEnded);
     setShowRoundModal(true);
   };
+
+  // ---------- Online o'yin: server holatini stolga ko'chirish ----------
+  const applyOnlineState = (st: OnlineGameState) => {
+    const n = st.playerCount;
+    const me = st.mySeat;
+    const toLocal = (seat: number) => (seat - me + n) % n;
+    const toServer = (local: number) => (local + me) % n;
+    const myTeam = st.seats[me]?.teamId ?? 0;
+    const seatPos = (local: number) => getSeatPositionForPlayer(local, n);
+
+    const localPlayers: PlayerState[] = Array.from({ length: n }, (_, local) => {
+      const seat = st.seats[toServer(local)];
+      if (!seat) {
+        return {
+          id: local,
+          name: 'Kutilmoqda...',
+          avatar: 'javohir' as AvatarId,
+          photoUrl: null,
+          isHuman: false,
+          hand: [],
+          roundPoints: 0,
+          tricksWon: 0,
+          penaltyPoints: 0,
+        };
+      }
+      const hand =
+        local === 0 && seat.hand
+          ? sortHandCards(seat.hand, st.trumpSuit)
+          : Array.from({ length: seat.handCount }, (_, i) => ({
+              id: `hidden_${local}_${i}`,
+              suit: 'spades' as Suit,
+              rank: '7' as const,
+              points: 0,
+              strength: 0,
+            }));
+      return {
+        id: local,
+        name: seat.isBot && local !== 0 ? `${seat.name} (bot)` : seat.name,
+        avatar: (seat.avatar || 'javohir') as AvatarId,
+        photoUrl: seat.photoUrl,
+        isHuman: local === 0,
+        teamId:
+          seat.teamId !== undefined ? (seat.teamId - myTeam + 2) % 2 : undefined,
+        hand,
+        roundPoints: seat.roundPoints,
+        tricksWon: seat.tricksWon,
+        penaltyPoints: seat.penaltyPoints,
+      };
+    });
+
+    const prev = prevOnlineRef.current;
+    if (prev && st.throws.length > prev.throws.length) soundFX.playCardThrow();
+    if (prev && st.phase === 'resolving' && prev.phase !== 'resolving') {
+      soundFX.playTrickWin();
+      const seat = seatPos(toLocal(st.winningIdx));
+      window.setTimeout(() => setTrickCollectorSeat(seat), 600);
+    }
+    if (st.phase !== 'resolving') setTrickCollectorSeat(null);
+    if (
+      prev &&
+      st.phase !== prev.phase &&
+      (st.phase === 'roundOver' || st.phase === 'matchOver')
+    ) {
+      const mine = localPlayers.filter((p) =>
+        st.isPairMode ? p.teamId === 0 : p.id === 0
+      );
+      const { penalty } = calculatePenaltyPoints(
+        mine.reduce((a, p) => a + p.roundPoints, 0),
+        mine.reduce((a, p) => a + p.tricksWon, 0)
+      );
+      if (penalty === 0) onRewardCoins(150);
+    }
+    prevOnlineRef.current = st;
+
+    setOnlineState(st);
+    setPlayers(localPlayers);
+    setDeck(
+      Array.from({ length: st.deckCount }, (_, i) => ({
+        id: `deck_${i}`,
+        suit: 'spades' as Suit,
+        rank: '7' as const,
+        points: 0,
+        strength: 0,
+      }))
+    );
+    setTrumpCard(st.trumpCard);
+    setTrumpSuit(st.trumpSuit);
+    setTurnIndex(toLocal(st.turn));
+    setLeadPlayerIndex(toLocal(st.lead));
+    setWinningPlayerIndex(toLocal(st.winningIdx));
+    setWinningCards(st.winningCards);
+    setTableThrows(
+      st.throws.map((t) => ({
+        id: t.id,
+        playerId: toLocal(t.playerId),
+        playerName: st.seats[t.playerId]?.name || '',
+        seatPosition: seatPos(toLocal(t.playerId)),
+        cards: t.cards,
+        beatenPrevious: t.beatenPrevious,
+      }))
+    );
+    setIsResolvingTrick(st.phase === 'resolving');
+    setShowRoundModal(st.phase === 'roundOver' || st.phase === 'matchOver');
+    setIsMatchOver(st.phase === 'matchOver');
+    setRoundNumber(st.roundNumber);
+  };
+
+  const applyOnlineStateRef = useRef(applyOnlineState);
+  applyOnlineStateRef.current = applyOnlineState;
+
+  useEffect(() => {
+    if (!isOnline) return;
+    prevOnlineRef.current = null;
+    const unsubscribe = multiplayerClient.subscribeGame(
+      (st) => {
+        if (st.roomId === roomTitle) applyOnlineStateRef.current(st);
+      },
+      (message) => {
+        soundFX.playError();
+        setErrorBanner(message);
+      }
+    );
+    const join = () =>
+      multiplayerClient.emitGame('game:join', {
+        roomId: roomTitle,
+        name: playerName || 'Javohir',
+        photoUrl: playerPhotoUrl,
+        playerCount,
+        isPairMode,
+        difficulty,
+      });
+    join();
+    // Internet uzilib qayta ulansa, o'z joyimizga qaytamiz
+    const socket = multiplayerClient.socket;
+    socket?.on('connect', join);
+    return () => {
+      unsubscribe();
+      socket?.off('connect', join);
+      multiplayerClient.emitGame('game:leave', { roomId: roomTitle });
+    };
+  }, [isOnline, roomTitle]);
 
   // Xonadagi boshqa o'yinchilarning chat xabarlarini qabul qilish
   useEffect(() => {
@@ -1349,6 +1503,67 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         </motion.button>
       </div>
 
+      {/* Online: o'yinchilar kutilmoqda */}
+      {isOnline && (!onlineState || onlineState.phase === 'waiting') && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-[#0B192E] border-2 border-amber-400/70 p-5 shadow-2xl space-y-4 text-white text-center">
+            <h2 className="font-display text-xl font-black gold-title">
+              O‘yinchilar kutilmoqda
+            </h2>
+            <p className="text-xs text-slate-300">
+              {roomTitle} ·{' '}
+              {onlineState
+                ? `${onlineState.seats.length}/${onlineState.playerCount}`
+                : 'ulanmoqda...'}
+            </p>
+            <div className="space-y-1.5">
+              {onlineState?.seats.map((seat, i) => (
+                <div
+                  key={i}
+                  className="flex items-center gap-2 p-2 rounded-xl bg-[#071120] border border-slate-700/80"
+                >
+                  <AvatarIllustration
+                    id={(seat.avatar || 'javohir') as AvatarId}
+                    customPhotoUrl={seat.photoUrl}
+                    className="w-8 h-8"
+                  />
+                  <span className="text-sm font-bold">
+                    {seat.name}
+                    {i === onlineState.mySeat ? ' (siz)' : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+            {errorBanner && (
+              <p className="text-xs font-bold text-red-300">{errorBanner}</p>
+            )}
+            <p className="text-[11px] text-slate-400">
+              Xona to‘lganda o‘yin o‘zi boshlanadi. Do‘stingiz shu xonaga kirsin.
+            </p>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={onExitToMenu}
+                className="flex-1 h-11 rounded-xl btn-navy-panel text-slate-200 font-bold text-xs cursor-pointer"
+              >
+                Chiqish
+              </button>
+              {onlineState?.isHost && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    multiplayerClient.emitGame('game:start', { roomId: roomTitle })
+                  }
+                  className="flex-1 h-11 rounded-xl btn-green-glossy text-white font-extrabold text-xs cursor-pointer"
+                >
+                  Botlar bilan boshlash
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Round Summary & Match Over Modal */}
       <AnimatePresence>
         {showRoundModal && (
@@ -1494,7 +1709,11 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 {isMatchOver ? (
                   <button
                     type="button"
-                    onClick={startNewMatch}
+                    onClick={() =>
+                      isOnline
+                        ? multiplayerClient.emitGame('game:next', { roomId: roomTitle })
+                        : startNewMatch()
+                    }
                     className="flex-1 h-11 rounded-xl btn-green-glossy text-white font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-4 h-4" />
@@ -1504,6 +1723,10 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
+                      if (isOnline) {
+                        multiplayerClient.emitGame('game:next', { roomId: roomTitle });
+                        return;
+                      }
                       const nextRound = roundNumber + 1;
                       setRoundNumber(nextRound);
                       dealRound(players, (nextRound - 1) % playerCount);
