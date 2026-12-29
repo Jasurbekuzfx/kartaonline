@@ -49,7 +49,6 @@ export default function App() {
   });
 
   const [onlinePlayers, setOnlinePlayers] = useState<RemotePlayerProfile[]>([]);
-  const [coins, setCoins] = useState<number>(12450);
   // Har bir o'yinchining o'z xona kodi (do'stlar shu kod bilan kiradi)
   const [inviteCode] = useState<string>(() => {
     const fresh = () => Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -154,7 +153,6 @@ export default function App() {
                 <MainMenuView
                   playerName={playerName}
                   playerPhotoUrl={playerPhotoUrl}
-                  coins={coins}
                   onChangePlayerPhoto={handleUpdatePlayerPhoto}
                   onQuickPlay={handleStartQuickBotGame}
                   onOpenOnline={() => setScreen('ONLINE')}
@@ -225,7 +223,6 @@ export default function App() {
                     multiplayerClient.syncProfile(playerName, playerPhotoUrl, null);
                     setScreen('MENU');
                   }}
-                  onRewardCoins={(amt) => setCoins((c) => c + amt)}
                 />
               )}
 
@@ -263,57 +260,6 @@ export default function App() {
             </p>
           </div>
 
-          <div className="p-4 rounded-2xl bg-[#06101E] border border-slate-800 space-y-2.5">
-            <div className="text-xs font-extrabold text-amber-300">
-              Bo‘limlarga tezkor o‘tish:
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setScreen('MENU')}
-                className={`h-9 px-3 rounded-xl text-xs font-bold cursor-pointer transition ${
-                  screen === 'MENU'
-                    ? 'btn-gold-glossy'
-                    : 'btn-navy-panel text-slate-200'
-                }`}
-              >
-                1. Bosh menyu
-              </button>
-              <button
-                type="button"
-                onClick={() => setScreen('ONLINE')}
-                className={`h-9 px-3 rounded-xl text-xs font-bold cursor-pointer transition ${
-                  screen === 'ONLINE'
-                    ? 'btn-gold-glossy'
-                    : 'btn-navy-panel text-slate-200'
-                }`}
-              >
-                2. Online o‘yin
-              </button>
-              <button
-                type="button"
-                onClick={() => setScreen('BOT_SETUP')}
-                className={`h-9 px-3 rounded-xl text-xs font-bold cursor-pointer transition ${
-                  screen === 'BOT_SETUP'
-                    ? 'btn-gold-glossy'
-                    : 'btn-navy-panel text-slate-200'
-                }`}
-              >
-                3. Bot bilan o‘ynash
-              </button>
-              <button
-                type="button"
-                onClick={() => setScreen('GAME_TABLE')}
-                className={`h-9 px-3 rounded-xl text-xs font-bold cursor-pointer transition ${
-                  screen === 'GAME_TABLE'
-                    ? 'btn-gold-glossy'
-                    : 'btn-navy-panel text-slate-200'
-                }`}
-              >
-                4. O‘yin stoli
-              </button>
-            </div>
-          </div>
 
           <div className="space-y-3 flex-1 overflow-y-auto pr-1">
             <div className="p-3.5 rounded-2xl btn-navy-panel space-y-2">

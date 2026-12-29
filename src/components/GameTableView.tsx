@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   ChevronLeft,
   MoreVertical,
-  Sparkles,
   Trophy,
   Send,
   X,
@@ -18,7 +17,6 @@ import {
   BotDifficulty,
   SUIT_INFO,
   createDeck,
-  detectSpecialCombinations,
   validateLeadCards,
   validateFollowCards,
   doesPlayBeatCurrentBest,
@@ -27,7 +25,6 @@ import {
   chooseBotMove,
   refillHandsEqually,
   findNextPlayerWithCards,
-  SpecialCombination,
 } from '../rules/burkozelRules';
 import { PlayingCard } from './PlayingCard';
 import { AvatarIllustration, AvatarId } from './AvatarIllustration';
@@ -84,7 +81,6 @@ interface GameTableViewProps {
   isOnline?: boolean;
   onChangePlayerPhoto: (dataUrl: string | null) => void;
   onExitToMenu: () => void;
-  onRewardCoins: (amount: number) => void;
 }
 
 const QUICK_PHRASES = [
@@ -147,7 +143,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   isOnline = false,
   onChangePlayerPhoto,
   onExitToMenu,
-  onRewardCoins,
 }) => {
   const [roundNumber, setRoundNumber] = useState<number>(1);
   const [deck, setDeck] = useState<Card[]>([]);
@@ -169,10 +164,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   // Human Player Selection & Combos
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
-  const [activeCombos, setActiveCombos] = useState<SpecialCombination[]>([]);
-  const [declaredComboBanner, setDeclaredComboBanner] = useState<string | null>(
-    null
-  );
 
   // Modals
   const [showRoundModal, setShowRoundModal] = useState<boolean>(false);
@@ -429,8 +420,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     setShowRoundModal(false);
     setErrorBanner(null);
 
-    const humanCombos = detectSpecialCombinations(sortedPlayers[0].hand, tSuit);
-    setActiveCombos(humanCombos);
   };
 
   // Qo‘ldagi kartalar o‘zgarganda tanlangan kartalarni haqiqiy qo‘l bilan sinxronlash
@@ -439,11 +428,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
       const humanHandIds = new Set(players[0].hand.map((c) => c.id));
       setSelectedCardIds((prev) => prev.filter((id) => humanHandIds.has(id)));
 
-      if (players[0].hand.length >= 3) {
-        setActiveCombos(detectSpecialCombinations(players[0].hand, trumpSuit));
-      } else {
-        setActiveCombos([]);
-      }
     }
   }, [players, trumpSuit]);
 
@@ -531,13 +515,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         activePlayersWithCards.length > 0
           ? Math.min(...activePlayersWithCards.map((p) => p.hand.length))
           : 1;
-
-      const botCombos = detectSpecialCombinations(botNow.hand, st.trumpSuit);
-      if (botCombos.length > 0 && isLeading) {
-        setDeclaredComboBanner(`${botNow.name}: "${botCombos[0].name}"`);
-        soundFX.playSpecialCombo();
-        setTimeout(() => setDeclaredComboBanner(null), 2200);
-      }
 
       const chosenCards = chooseBotMove(
         botNow.hand,
@@ -649,20 +626,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
       return;
     }
     executeCardPlay(0, selectedCards);
-  };
-
-  const handleDeclareCombo = (combo: SpecialCombination) => {
-    soundFX.playSpecialCombo();
-    setDeclaredComboBanner(`Siz e’lon qildingiz: ${combo.name}`);
-    setTimeout(() => setDeclaredComboBanner(null), 2500);
-
-    if (
-      turnIndex === 0 &&
-      tableThrows.length === 0 &&
-      players[0]?.hand.length > 0
-    ) {
-      setSelectedCardIds(players[0].hand.map((c) => c.id));
-    }
   };
 
   const executeCardPlay = (playerIdx: number, playedCards: Card[]) => {
@@ -860,21 +823,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
       };
     });
 
-    const humanPerf = calculatePenaltyPoints(
-      isPairMode && playerCount === 4
-        ? endPlayers
-            .filter((p) => p.teamId === 0)
-            .reduce((s, m) => s + m.roundPoints, 0)
-        : endPlayers[0].roundPoints,
-      isPairMode && playerCount === 4
-        ? endPlayers
-            .filter((p) => p.teamId === 0)
-            .reduce((s, m) => s + m.tricksWon, 0)
-        : endPlayers[0].tricksWon
-    );
-    if (humanPerf.penalty === 0) {
-      onRewardCoins(150);
-    }
 
     setPlayers(scoredPlayers);
     setTableThrows([]);
@@ -940,20 +888,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
       window.setTimeout(() => setTrickCollectorSeat(seat), 600);
     }
     if (st.phase !== 'resolving') setTrickCollectorSeat(null);
-    if (
-      prev &&
-      st.phase !== prev.phase &&
-      (st.phase === 'roundOver' || st.phase === 'matchOver')
-    ) {
-      const mine = localPlayers.filter((p) =>
-        st.isPairMode ? p.teamId === 0 : p.id === 0
-      );
-      const { penalty } = calculatePenaltyPoints(
-        mine.reduce((a, p) => a + p.roundPoints, 0),
-        mine.reduce((a, p) => a + p.tricksWon, 0)
-      );
-      if (penalty === 0) onRewardCoins(150);
-    }
     prevOnlineRef.current = st;
 
     setOnlineState(st);
@@ -1152,14 +1086,13 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 style={{
                   transform: `translateX(${offsetX}px) rotate(${rotateAngle}deg)`,
                 }}
-                className="absolute w-6 h-8 rounded bg-[#4A78A8] border border-white shadow-xs overflow-hidden"
+                className="absolute w-6 h-8 rounded bg-gradient-to-br from-[#1E3A8A] to-[#0B1640] border border-amber-200/90 shadow-md overflow-hidden"
               >
                 <div
-                  className="w-full h-full opacity-60"
+                  className="w-full h-full"
                   style={{
                     backgroundImage:
-                      'radial-gradient(#ffffff 0.75px, transparent 0.75px)',
-                    backgroundSize: '4px 4px',
+                      'repeating-linear-gradient(45deg, rgba(251,191,36,0.22) 0 1px, transparent 1px 4px)',
                   }}
                 />
               </div>
@@ -1184,13 +1117,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
       : null;
 
     if (!play) {
-      if (seat === 'bottom') {
-        return (
-          <div className="w-[54px] h-[76px] rounded-xl border border-white/25 bg-white/5 flex items-center justify-center">
-            <span className="text-2xl text-white/20">♠</span>
-          </div>
-        );
-      }
       return <div className="w-[54px] h-[76px]" />;
     }
 
@@ -1239,7 +1165,11 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   };
 
   return (
-    <div className="relative flex flex-col justify-between h-full w-full bg-[#F7F6F0] text-[#111827] overflow-hidden select-none px-1.5 pt-1 pb-1.5">
+    <div className="relative flex flex-col justify-between h-full w-full bg-gradient-to-b from-[#0C1D36] via-[#081528] to-[#050D1A] text-white overflow-hidden select-none px-2 pt-2 pb-2">
+      <div
+        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[28rem] h-[28rem] rounded-full opacity-40"
+        style={{ background: 'radial-gradient(circle, #1E40AF 0%, transparent 70%)' }}
+      />
       <input
         ref={fileInputRef}
         type="file"
@@ -1250,23 +1180,25 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
       {/* 1. Compact Header + Score Row */}
       <div className="shrink-0 space-y-0.5 z-30 px-1">
-        <div className="flex items-center justify-between h-7">
+        <div className="relative flex items-center justify-between h-9">
           <button
             type="button"
             onClick={onExitToMenu}
             aria-label="Orqaga"
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-800 hover:bg-black/5 active:scale-95 cursor-pointer"
+            className="w-8 h-8 rounded-xl btn-navy-panel flex items-center justify-center text-amber-200 active:scale-95 cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
           </button>
 
           <div className="flex items-center gap-2">
-            <h1 className="text-sm font-extrabold tracking-tight text-slate-900">
-              Burkozel
+            <h1 className="font-display text-lg font-black tracking-wider gold-title">
+              BURKOZEL
             </h1>
-            <span className="text-[10px] font-bold text-slate-500 tabular-nums">
-              (Koloda: {deck.length})
-            </span>
+            {roundNumber > 0 && (
+              <span className="px-1.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/40 text-[10px] font-bold text-amber-200 tabular-nums">
+                {roundNumber}-raund
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-0.5">
@@ -1274,7 +1206,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
               type="button"
               onClick={() => setShowChat(true)}
               aria-label="Chat"
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-700 hover:bg-black/5 cursor-pointer"
+              className="w-8 h-8 rounded-xl btn-navy-panel flex items-center justify-center text-amber-200 active:scale-95 cursor-pointer"
             >
               <MessageCircle className="w-4 h-4" />
             </button>
@@ -1282,7 +1214,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
               type="button"
               onClick={() => setShowScoreDrawer(true)}
               aria-label="Hisob"
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-800 hover:bg-black/5 cursor-pointer"
+              className="w-8 h-8 rounded-xl btn-navy-panel flex items-center justify-center text-amber-200 active:scale-95 cursor-pointer"
             >
               <MoreVertical className="w-4 h-4" />
             </button>
@@ -1290,38 +1222,41 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         </div>
 
         {/* Compact 3-Column Score Strip */}
-        <div className="grid grid-cols-3 items-center bg-[#EFECE3] border border-[#E2DDD0] rounded-xl py-0.5 px-2">
-          <div className="text-center border-r border-[#DCD6C6]">
-            <div className="text-[10px] font-medium text-slate-600 leading-tight">
+        <div className="relative grid grid-cols-3 items-center rounded-2xl btn-navy-panel py-1 px-2 mt-1">
+          <div className="text-center border-r border-white/10">
+            <div className="text-[10px] font-semibold text-emerald-300/90 leading-tight uppercase tracking-wide">
               Bizning hisob
             </div>
-            <div className="text-xs font-extrabold text-slate-900 tabular-nums leading-tight">
+            <div className="text-base font-black text-white tabular-nums leading-tight">
               {ourScore}
             </div>
           </div>
 
           <div className="flex items-center justify-center">
-            <div className="px-2 py-0.5 rounded-lg bg-[#E5E0D3] flex items-center gap-1">
-              <span className="text-[11px] font-extrabold text-slate-900">
-                Kozyr:
-              </span>
+            <div className="flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full bg-[#050D1A] border border-amber-400/60 shadow-inner">
               <span
-                className={`text-xs leading-none ${
-                  SUIT_INFO[trumpSuit].isRed
-                    ? 'text-[#E11D48]'
-                    : 'text-slate-900'
+                className={`w-6 h-6 rounded-full bg-white flex items-center justify-center text-base leading-none shadow ${
+                  SUIT_INFO[trumpSuit].isRed ? 'text-[#E11D48]' : 'text-slate-900'
                 }`}
               >
                 {SUIT_INFO[trumpSuit].symbol}
               </span>
+              <div className="text-left leading-tight">
+                <div className="text-[9px] font-semibold text-amber-300/80 uppercase tracking-wide">
+                  Kozir
+                </div>
+                <div className="text-[11px] font-extrabold text-white">
+                  {SUIT_INFO[trumpSuit].nameUz}
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="text-center border-l border-[#DCD6C6]">
-            <div className="text-[10px] font-medium text-slate-600 leading-tight">
+          <div className="text-center border-l border-white/10">
+            <div className="text-[10px] font-semibold text-rose-300/90 leading-tight uppercase tracking-wide">
               Raqiblar hisobi
             </div>
-            <div className="text-xs font-extrabold text-slate-900 tabular-nums leading-tight">
+            <div className="text-base font-black text-white tabular-nums leading-tight">
               {opponentScore}
             </div>
           </div>
@@ -1331,28 +1266,57 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
       {/* 2. Large Stadium-Oval Green Card Table Maximizing Play Area */}
       <div className="relative flex-1 flex flex-col items-center justify-between mt-2 mb-0.5 min-h-0 w-full">
         <div
-          className="relative w-full flex-1 rounded-[128px] p-[8px] flex flex-col justify-between overflow-visible"
+          className="relative w-full flex-1 rounded-[128px] p-[10px] flex flex-col justify-between overflow-visible"
           style={{
             background:
-              'linear-gradient(180deg, #7C4722 0%, #5B3114 50%, #46230C 100%)',
+              'linear-gradient(160deg, #6B3A1A 0%, #3E1F0B 45%, #5C2E14 75%, #2C1508 100%)',
             boxShadow:
-              'inset 0 2px 4px rgba(255,255,255,0.22), 0 6px 18px rgba(0,0,0,0.2)',
+              'inset 0 0 0 2px rgba(251,191,36,0.55), inset 0 3px 6px rgba(255,215,0,0.25), 0 14px 34px rgba(0,0,0,0.7)',
           }}
         >
           <div
-            className="relative w-full h-full rounded-[120px] border border-[#945B32]/50 flex flex-col items-center justify-between overflow-visible"
+            className="relative w-full h-full rounded-[118px] flex flex-col items-center justify-between overflow-visible"
             style={{
               background:
-                'radial-gradient(ellipse at 50% 48%, #16794B 0%, #0E5C38 68%, #094227 100%)',
-              boxShadow: 'inset 0 0 40px rgba(0,0,0,0.45)',
+                'radial-gradient(ellipse at 50% 45%, #1C8553 0%, #11643D 45%, #0A4428 80%, #062E1B 100%)',
+              boxShadow: 'inset 0 0 55px rgba(0,0,0,0.6)',
             }}
           >
+            {/* Mato teksturasi va ichki oltin chiziq */}
+            <div
+              className="pointer-events-none absolute inset-0 rounded-[118px] opacity-[0.07]"
+              style={{
+                backgroundImage:
+                  'radial-gradient(#ffffff 0.6px, transparent 0.6px)',
+                backgroundSize: '5px 5px',
+              }}
+            />
+            <div className="pointer-events-none absolute inset-[10px] rounded-[108px] border border-amber-300/20" />
+            {/* Koloda va ochiq kozir karta */}
+            {trumpCard && (
+              <div className="absolute left-[16%] bottom-[27%] z-10 flex flex-col items-center pointer-events-none select-none">
+                <div className="relative w-[104px] h-[60px]">
+                  <div className="absolute left-[36px] -top-[8px] rotate-90">
+                    <PlayingCard card={trumpCard} size="sm" isTrump disabled />
+                  </div>
+                  {deck.length > 1 && (
+                    <div className="absolute left-0 -top-[10px]">
+                      <PlayingCard faceDown size="sm" />
+                    </div>
+                  )}
+                </div>
+                <span className="mt-1 px-2 py-0.5 rounded-full bg-black/45 border border-amber-300/30 text-amber-100 text-[10px] font-bold tabular-nums">
+                  {deck.length > 0 ? `Koloda: ${deck.length}` : 'Koloda tugadi'}
+                </span>
+              </div>
+            )}
+
             {renderOpponentOnEdge(topOpponent, 'top')}
             {renderOpponentOnEdge(leftOpponent, 'left')}
             {renderOpponentOnEdge(rightOpponent, 'right')}
 
             {/* Spacious Center Thrown Cards Cross Area */}
-            <div className="mt-22 mb-auto flex flex-col items-center justify-center gap-1.5 z-10 pointer-events-none">
+            <div className="my-auto flex flex-col items-center justify-center gap-1.5 z-10 pointer-events-none">
               <div className="flex items-center justify-center">
                 {renderCenterSlotCard('top')}
               </div>
@@ -1366,7 +1330,19 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
             {/* Human Player Avatar & Exact Hand Card Count Badge */}
             {humanPlayer && (
-              <div className="mb-5 z-20 flex flex-col items-center select-none">
+              <div className="relative mb-12 z-20 flex flex-col items-center select-none">
+                <AnimatePresence>
+                  {errorBanner && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 6 }}
+                      className="absolute bottom-full mb-2 z-40 w-max max-w-[300px] px-3 py-1 rounded-xl bg-[#092E1E] border border-amber-400 text-amber-200 text-[11px] font-bold shadow-lg text-center"
+                    >
+                      {errorBanner}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
@@ -1386,8 +1362,8 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                     <Camera className="w-2.5 h-2.5" />
                   </span>
                 </button>
-                <div className="-mt-1.5 flex items-center rounded-md overflow-hidden shadow-md border border-stone-300 z-10">
-                  <span className="bg-white text-slate-900 font-bold text-[10px] px-2 py-0.5 leading-tight max-w-[76px] truncate">
+                <div className="-mt-1.5 flex items-center rounded-md overflow-hidden shadow-md border border-amber-400/70 z-10">
+                  <span className="bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 font-extrabold text-[10px] px-2 py-0.5 leading-tight max-w-[76px] truncate">
                     {humanPlayer.name}
                   </span>
                   <span className="bg-[#052315] text-white font-extrabold text-[10px] px-1.5 py-0.5 leading-tight tabular-nums">
@@ -1399,38 +1375,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
           </div>
         </div>
 
-        {/* Special Combo / Validation Alert Banner */}
-        <AnimatePresence>
-          {(declaredComboBanner || errorBanner || activeCombos.length > 0) && (
-            <motion.div
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 6 }}
-              className="absolute bottom-28 z-40 flex flex-col items-center gap-1"
-            >
-              {(declaredComboBanner || errorBanner) && (
-                <div className="px-3 py-1 rounded-xl bg-[#092E1E] border border-amber-400 text-amber-200 text-[11px] font-bold shadow-lg">
-                  {errorBanner || declaredComboBanner}
-                </div>
-              )}
-              {activeCombos.length > 0 && (
-                <div className="flex gap-1.5">
-                  {activeCombos.map((combo) => (
-                    <button
-                      key={combo.code}
-                      type="button"
-                      onClick={() => handleDeclareCombo(combo)}
-                      className="px-2.5 py-0.5 rounded-lg bg-amber-400 text-slate-950 font-extrabold text-[11px] flex items-center gap-1 shadow cursor-pointer"
-                    >
-                      <Sparkles className="w-3 h-3" />
-                      <span>{combo.name}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* Human Player's Cards Fanned Over Bottom Rim of the Table */}
         <div className="relative -mt-8 z-30 flex items-center justify-center -space-x-2 min-h-[98px] px-2">
@@ -1480,7 +1424,18 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
       {/* 3. Compact Bottom Controls */}
       <div className="shrink-0 flex flex-col items-center gap-1.5 pt-0.5 z-30">
-        <div className="px-6 py-0.5 rounded-full bg-[#E3EBDD] text-[#0F5338] text-xs font-extrabold tracking-tight">
+        <div
+          className={`flex items-center gap-1.5 px-4 py-1 rounded-full text-xs font-extrabold tracking-tight border ${
+            isHumanActiveTurn
+              ? 'bg-amber-400/15 border-amber-400/70 text-amber-200'
+              : 'bg-white/5 border-white/15 text-slate-300'
+          }`}
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${
+              isHumanActiveTurn ? 'bg-amber-300 animate-pulse' : 'bg-slate-500'
+            }`}
+          />
           {isHumanActiveTurn
             ? 'Navbat: Sizda'
             : `Navbat: ${players[turnIndex]?.name || 'Yakunlanmoqda...'}`}
@@ -1491,10 +1446,10 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
           whileTap={isHumanActiveTurn ? { scale: 0.98 } : undefined}
           onClick={handleHumanPlayCards}
           disabled={!isHumanActiveTurn}
-          className={`w-full h-11 rounded-2xl font-extrabold text-base tracking-tight transition-all shadow-md ${
+          className={`w-full h-12 rounded-2xl font-extrabold text-base tracking-tight transition-all ${
             isHumanActiveTurn
-              ? 'bg-[#0D5C3A] hover:bg-[#0A4B2F] text-white cursor-pointer'
-              : 'bg-stone-300 text-stone-500 cursor-not-allowed'
+              ? 'btn-green-glossy text-white cursor-pointer'
+              : 'btn-navy-panel text-slate-500 cursor-not-allowed'
           }`}
         >
           {selectedCardIds.length > 0

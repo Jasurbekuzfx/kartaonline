@@ -36,23 +36,28 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     return (
       <motion.div
         layoutId={layoutId}
-        className={`${sizeClasses} relative select-none bg-[#3B6998] border-2 border-white shadow-md overflow-hidden flex items-center justify-center ${className}`}
+        className={`${sizeClasses} relative select-none border-2 border-amber-200/90 shadow-[0_4px_10px_rgba(0,0,0,0.45)] overflow-hidden flex items-center justify-center ${className}`}
+        style={{
+          background: 'linear-gradient(145deg, #1E3A8A 0%, #172554 55%, #0B1640 100%)',
+        }}
       >
         <div
-          className="w-[88%] h-[90%] rounded border border-white/60 bg-[#4A78A8]"
+          className="absolute inset-[3px] rounded-[inherit] border border-amber-300/50"
           style={{
             backgroundImage:
-              'radial-gradient(rgba(255,255,255,0.45) 1px, transparent 1px), radial-gradient(rgba(255,255,255,0.35) 1px, #4A78A8 1px)',
-            backgroundSize: '6px 6px',
-            backgroundPosition: '0 0, 3px 3px',
+              'repeating-linear-gradient(45deg, rgba(251,191,36,0.16) 0 2px, transparent 2px 7px), repeating-linear-gradient(-45deg, rgba(251,191,36,0.16) 0 2px, transparent 2px 7px)',
           }}
         />
+        <span className="relative text-amber-300/80 text-[1.1em] drop-shadow">♦</span>
       </motion.div>
     );
   }
 
   const suitInfo = SUIT_INFO[card.suit];
-  const colorClass = suitInfo.isRed ? 'text-[#E11D48]' : 'text-[#111827]';
+  const colorClass = suitInfo.isRed ? 'text-[#D61F45]' : 'text-[#0F172A]';
+  const isFace = card.rank === 'J' || card.rank === 'Q' || card.rank === 'K';
+  const centerSize =
+    size === 'lg' ? 'text-[2rem]' : size === 'md' ? 'text-[1.7rem]' : size === 'sm' ? 'text-2xl' : 'text-base';
 
   return (
     <motion.button
@@ -70,55 +75,62 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
         stiffness: 420,
         damping: 26,
       }}
-      className={`${sizeClasses} relative select-none bg-white border ${
+      className={`${sizeClasses} relative select-none overflow-hidden ${
         selected
-          ? 'border-2 border-[#0F5338] ring-3 ring-[#10B981]/45 z-30 shadow-xl'
-          : 'border-stone-200 shadow-[0_4px_10px_rgba(0,0,0,0.22)]'
-      } flex flex-col justify-between p-1.5 ${
+          ? 'ring-3 ring-amber-300 shadow-[0_10px_24px_rgba(251,191,36,0.45)] z-30'
+          : 'shadow-[0_4px_10px_rgba(0,0,0,0.4)]'
+      } ${
+        isTrump
+          ? 'border-2 border-amber-400'
+          : 'border border-slate-300/80'
+      } flex flex-col justify-between p-1 ${
         disabled ? 'cursor-default' : 'cursor-pointer'
       } ${className}`}
+      style={{
+        background: 'linear-gradient(160deg, #FFFFFF 0%, #FBF8F1 60%, #F1EADB 100%)',
+      }}
     >
-      {/* Top-Left Rank & Suit */}
+      {/* Yuqori-chap indeks */}
       <div
         className={`flex flex-col items-center leading-none ${colorClass} self-start`}
       >
-        <span className="font-extrabold tracking-tighter text-[1.05em]">
+        <span className="font-black tracking-tighter text-[1.05em]">
           {card.rank}
         </span>
-        <span className="text-[0.88em] -mt-0.5">{suitInfo.symbol}</span>
+        <span className="text-[0.85em] -mt-px">{suitInfo.symbol}</span>
       </div>
 
-      {/* Center Large Suit Symbol */}
-      <div
-        className={`self-center my-auto flex items-center justify-center ${colorClass}`}
-      >
-        <span
-          className={
-            size === 'lg'
-              ? 'text-3xl'
-              : size === 'md'
-              ? 'text-2xl'
-              : 'text-2xl'
-          }
-        >
-          {suitInfo.symbol}
-        </span>
+      {/* Markaz */}
+      <div className={`absolute inset-0 flex items-center justify-center ${colorClass}`}>
+        {isFace ? (
+          <div className="w-[58%] h-[56%] rounded-md border border-current/30 bg-current/[0.06] flex flex-col items-center justify-center">
+            <span className="font-display font-black text-[1.3em] leading-none">
+              {card.rank}
+            </span>
+            <span className="text-[1em] leading-none mt-0.5">{suitInfo.symbol}</span>
+          </div>
+        ) : (
+          <span className={`${centerSize} ${card.rank === 'A' ? 'scale-125' : ''} drop-shadow-sm`}>
+            {suitInfo.symbol}
+          </span>
+        )}
       </div>
 
-      {/* Bottom-Right Rank */}
+      {/* Pastki-o'ng indeks (teskari) */}
       <div
-        className={`flex flex-col items-center leading-none ${colorClass} self-end`}
+        className={`flex flex-col items-center leading-none ${colorClass} self-end rotate-180`}
       >
-        <span className="font-extrabold tracking-tighter text-[0.95em]">
+        <span className="font-black tracking-tighter text-[1.05em]">
           {card.rank}
         </span>
+        <span className="text-[0.85em] -mt-px">{suitInfo.symbol}</span>
       </div>
 
-      {/* Subtle Trump Star Indicator */}
-      {isTrump && !disabled && (
+      {/* Kozir belgisi */}
+      {isTrump && (
         <span
           title="Kozir"
-          className="absolute top-1 right-1 text-[9px] font-black text-amber-600"
+          className="absolute top-0.5 right-0.5 w-3.5 h-3.5 rounded-full bg-amber-400 text-[8px] font-black text-amber-950 flex items-center justify-center shadow"
         >
           ★
         </span>

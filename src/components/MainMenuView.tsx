@@ -15,7 +15,6 @@ import { processProfileImageFile } from '../utils/imageUpload';
 interface MainMenuViewProps {
   playerName: string;
   playerPhotoUrl: string | null;
-  coins: number;
   onChangePlayerPhoto: (dataUrl: string | null) => void;
   onQuickPlay: () => void;
   onOpenOnline: () => void;
@@ -28,7 +27,6 @@ interface MainMenuViewProps {
 export const MainMenuView: React.FC<MainMenuViewProps> = ({
   playerName,
   playerPhotoUrl,
-  coins,
   onChangePlayerPhoto,
   onQuickPlay,
   onOpenOnline,
@@ -110,14 +108,6 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
             <h2 className="text-white font-bold text-lg leading-tight tracking-tight">
               {playerName}
             </h2>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              <span className="w-5 h-5 rounded-full bg-gradient-to-b from-amber-300 to-amber-600 flex items-center justify-center text-[11px] font-black text-amber-950 shadow">
-                ★
-              </span>
-              <span className="text-amber-300 font-bold text-sm tabular-nums">
-                {coins.toLocaleString('uz-UZ').replace(/,/g, ' ')}
-              </span>
-            </div>
           </div>
         </div>
 

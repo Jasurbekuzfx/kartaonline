@@ -6,7 +6,6 @@ import {
   Zap,
   Copy,
   Check,
-  UserPlus,
   X,
 } from 'lucide-react';
 import { AvatarIllustration } from './AvatarIllustration';
@@ -38,12 +37,6 @@ const INITIAL_ROOMS: OnlineRoom[] = [
   { id: '1984', name: 'Andijon', currentPlayers: 1, maxPlayers: 4, modeLabel: 'Oddiy o‘yin' },
   { id: '6203', name: 'Namangan', currentPlayers: 3, maxPlayers: 4, modeLabel: 'Tezkor o‘yin' },
   { id: '7740', name: 'Farg‘ona', currentPlayers: 2, maxPlayers: 4, modeLabel: 'Juftlik (2x2)', isPairMode: true },
-];
-
-const DEFAULT_FRIENDS = [
-  { id: 'f1', name: 'Aziz', avatar: 'aziz' as const, status: 'Online · Stolda' },
-  { id: 'f2', name: 'Malika', avatar: 'malika' as const, status: 'Online · Bo‘sh' },
-  { id: 'f3', name: 'Sardor', avatar: 'sardor' as const, status: 'Online · Bo‘sh' },
 ];
 
 export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
@@ -227,55 +220,14 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                       {player.name} {isMe ? '(Siz)' : ''}
                     </h3>
                     <p className="text-xs text-emerald-300 mt-0.5">
-                      Online · Faol o‘yinchi
+                      {player.roomId ? `Online · ${player.roomId}` : 'Online · Bo‘sh'}
                     </p>
                   </div>
                 </div>
-                {!isMe && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInviteToast(`${player.name} o‘yinga taklif qilindi!`);
-                      setTimeout(() => setInviteToast(null), 2200);
-                    }}
-                    className="px-3 py-1.5 rounded-lg btn-blue-glossy text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
-                  >
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>Chaqirish</span>
-                  </button>
-                )}
               </div>
             );
           })}
 
-          {DEFAULT_FRIENDS.map((friend) => (
-            <div
-              key={friend.id}
-              className="px-3.5 py-2.5 rounded-xl btn-navy-panel flex items-center justify-between gap-2"
-            >
-              <div className="flex items-center gap-2.5">
-                <AvatarIllustration
-                  id={friend.avatar}
-                  className="w-10 h-10 border border-slate-600"
-                />
-                <div>
-                  <h3 className="text-white font-bold text-sm">{friend.name}</h3>
-                  <p className="text-xs text-slate-400 mt-0.5">{friend.status}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setInviteToast(`${friend.name} o‘yinga taklif qilindi!`);
-                  setTimeout(() => setInviteToast(null), 2200);
-                }}
-                className="px-3 py-1.5 rounded-lg btn-blue-glossy text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>Chaqirish</span>
-              </button>
-            </div>
-          ))}
 
           {/* Join by Friend's Code Box */}
           <div className="p-3.5 rounded-xl bg-[#091526]/90 border border-slate-700/70 mt-3">
