@@ -237,8 +237,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         if (idx === 0) {
           return {
             ...p,
-            name:
-              playerName && playerName !== 'Jasurbek' ? playerName : p.name,
+            name: playerName || p.name,
             photoUrl: playerPhotoUrl,
           };
         }
@@ -315,8 +314,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             { name: 'Sardor', avatar: 'sardor' },
           ];
 
-    const humanDisplayName =
-      playerName && playerName !== 'Jasurbek' ? playerName : 'Javohir';
+    const humanDisplayName = playerName || 'Javohir';
 
     const otherHumans = onlinePlayers.filter(
       (op) => op.userId !== currentUserId
@@ -693,7 +691,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
       const beats = doesPlayBeatCurrentBest(
         playedCards,
         currentWinning,
-        trumpSuit
+        stateRef.current.trumpSuit
       );
       if (beats) {
         newWinningPlayerIdx = playerIdx;
@@ -871,6 +869,27 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     setIsMatchOver(matchEnded);
     setShowRoundModal(true);
   };
+
+  // Xonadagi boshqa o'yinchilarning chat xabarlarini qabul qilish
+  useEffect(() => {
+    return multiplayerClient.subscribeChat((msg) => {
+      if (msg.roomId !== roomTitle || msg.senderId === currentUserId) return;
+      setMessages((prev) =>
+        prev.some((m) => m.id === msg.id)
+          ? prev
+          : [
+              ...prev,
+              {
+                id: msg.id,
+                sender: msg.sender,
+                senderPhotoUrl: msg.senderPhotoUrl,
+                text: msg.text,
+                time: msg.time,
+              },
+            ]
+      );
+    });
+  }, [roomTitle, currentUserId]);
 
   const handleSendChat = (textToSend?: string) => {
     const content = (textToSend ?? chatInput).trim();

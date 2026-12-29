@@ -321,7 +321,7 @@ export default function App() {
                   <span className="text-amber-400 font-bold">2</span>
                 </div>
                 <div className="p-2 rounded-lg bg-[#050D1A] text-center">
-                  <span className="font-extrabold text-white">9–6:</span>{' '}
+                  <span className="font-extrabold text-white">9–7:</span>{' '}
                   <span className="text-slate-400 font-bold">0</span>
                 </div>
               </div>

@@ -168,8 +168,12 @@ async function startServer() {
         text: string;
         time: string;
       }) => {
-        if (!msg || !msg.text) return;
-        io.emit('chat:message', msg);
+        if (!msg || !msg.text || !msg.roomId) return;
+        // Faqat shu xonadagi boshqa o'yinchilarga yuboriladi (yuboruvchi o'zi qo'shib qo'ygan)
+        socket.to(msg.roomId).emit('chat:message', {
+          ...msg,
+          text: String(msg.text).slice(0, 300),
+        });
       }
     );
 

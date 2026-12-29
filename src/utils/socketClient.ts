@@ -107,6 +107,16 @@ class MultiplayerClient {
     }
   }
 
+  /** Xonadagi boshqa o'yinchilardan kelgan chat xabarlariga obuna bo'lish */
+  public subscribeChat(handler: (msg: RealtimeChatMessage) => void): () => void {
+    if (!this.socket) return () => {};
+    const socket = this.socket;
+    socket.on('chat:message', handler);
+    return () => {
+      socket.off('chat:message', handler);
+    };
+  }
+
   public sendChatMessage(
     roomId: string,
     sender: string,
