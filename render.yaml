@@ -10,3 +10,7 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # O'yinchilar ma'lumoti (tanga, pul, do'stlar) shu bazada saqlanadi.
+      # neon.tech da bepul Postgres oching va ulanish manzilini Render → Environment ga qo'ying.
+      - key: DATABASE_URL
+        sync: false

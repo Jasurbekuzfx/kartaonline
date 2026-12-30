@@ -321,9 +321,29 @@ async function startServer() {
     });
   }
 
+  // Ma'lumotlarni yuklamasdan ulanishlarni qabul qilmaymiz
+  await social.store.init();
+  let stopping = false;
+  const shutdown = async (sig: string) => {
+    if (stopping) return;
+    stopping = true;
+    console.log(`[server] ${sig}: ma'lumotlar saqlanmoqda…`);
+    try {
+      await social.store.flush();
+    } catch (e) {
+      console.error('[server] saqlashda xato', e);
+    }
+    process.exit(0);
+  };
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Burkozel server running on http://0.0.0.0:${PORT}`);
   });
 }
 
-startServer();
+startServer().catch((e) => {
+  console.error('[server] ishga tushmadi', e);
+  process.exit(1);
+});

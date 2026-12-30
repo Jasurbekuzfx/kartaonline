@@ -2,8 +2,7 @@
  * Foydalanuvchi profillari, virtual tangalar, reyting, kunlik mukofotlar, do'kon, do'stlar.
  * Ma'lumot JSON faylda saqlanadi (DATA_DIR yoki ./data). Barcha hisob-kitob shu yerda — klientga ishonilmaydi.
  */
-import fs from 'fs';
-import path from 'path';
+import { createPersistence, Persistence } from './persistence';
 import type { GameId } from './src/games/types';
 import { GAME_ORDER } from './src/games/types';
 import {
@@ -42,8 +41,6 @@ export interface UserRecord {
   lastSeen: number;
 }
 
-const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), 'data');
-const FILE = path.join(DATA_DIR, 'users.json');
 const DM_LIMIT = 50;
 
 const dayKey = (t = Date.now()) => new Date(t + 5 * 3600_000).toISOString().slice(0, 10); // Toshkent vaqti
@@ -60,16 +57,36 @@ export class UserStore {
   private byCode = new Map<string, string>();
   private dms = new Map<string, DirectMessage[]>();
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private saving: Promise<void> | null = null;
+  private dirty = false;
+  private loaded = false;
 
-  constructor() {
-    try {
-      const raw = JSON.parse(fs.readFileSync(FILE, 'utf8')) as { users: UserRecord[]; dms?: [string, DirectMessage[]][] };
+  constructor(private db: Persistence = createPersistence()) {}
+
+  /** Server ishga tushishida bir marta: bazadan yuklash. Baza ishlamasa — xato (ma'lumot ustiga yozilmasin). */
+  async init() {
+    const text = await this.db.load();
+    if (text) {
+      const raw = JSON.parse(text) as { users: UserRecord[]; dms?: [string, DirectMessage[]][] };
       for (const u of raw.users) this.put(this.migrate(u));
       for (const [k, v] of raw.dms ?? []) this.dms.set(k, v);
-      console.log(`[store] ${this.users.size} ta foydalanuvchi yuklandi`);
-    } catch {
-      console.log('[store] yangi baza');
+      console.log(`[store] ${this.db.kind}: ${this.users.size} ta foydalanuvchi yuklandi`);
+    } else {
+      console.log(`[store] ${this.db.kind}: yangi baza`);
     }
+    this.loaded = true;
+  }
+
+  /** O'chishdan oldin: kutilayotgan yozuvni darhol saqlash */
+  async flush() {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+      this.dirty = true;
+    }
+    if (this.saving) await this.saving;
+    if (this.dirty) await this.writeNow();
+    await this.db.close();
   }
 
   private put(u: UserRecord) {
@@ -85,18 +102,26 @@ export class UserStore {
   }
 
   private save() {
-    if (this.saveTimer) return;
+    if (!this.loaded) return;
+    this.dirty = true;
+    if (this.saveTimer || this.saving) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
-      try {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
-        const tmp = FILE + '.tmp';
-        fs.writeFileSync(tmp, JSON.stringify({ users: [...this.users.values()], dms: [...this.dms] }));
-        fs.renameSync(tmp, FILE);
-      } catch (e) {
-        console.error('[store] saqlab bo‘lmadi', e);
-      }
+      void this.writeNow();
     }, 1500);
+  }
+
+  private async writeNow() {
+    this.dirty = false;
+    const json = JSON.stringify({ users: [...this.users.values()], dms: [...this.dms] });
+    this.saving = this.db.save(json).catch((e) => {
+      console.error('[store] saqlab bo‘lmadi', e instanceof Error ? e.message : e);
+      this.dirty = true;
+    });
+    await this.saving;
+    this.saving = null;
+    // Yozish paytida yangi o'zgarishlar bo'lgan bo'lsa (yoki xato bo'lsa) — yana navbatga qo'yish
+    if (this.dirty && !this.saveTimer) this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.writeNow(); }, 3000);
   }
 
   // ---------- Kirish ----------
