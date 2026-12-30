@@ -3,9 +3,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Plus, Shuffle, UserPlus, Users, X, Copy, Check } from 'lucide-react';
 import { GAMES, GameId } from '../../games/types';
 import { multiplayerClient, PublicRoomInfo } from '../../utils/socketClient';
-import { STAKES, STAKE_NAMES } from '../../shared/economy';
+import { QUICK_STAKE, STAKES, STAKE_NAMES } from '../../shared/economy';
 import { useMe } from '../../utils/api';
-import { CoinPill, CoinDot, formatCoins } from '../screens/CoinPill';
+import { CashPill, CashDot, formatCoins } from '../screens/CoinPill';
 import { GameIcon } from './HomeViews';
 
 export interface LobbyRoom {
@@ -46,12 +46,12 @@ export const LobbyView: React.FC<Props> = ({ game, inviteCode, onBack, onJoin, o
   );
 
   const tryJoin = (room: LobbyRoom) => {
-    if (room.stake > 0 && (me?.coins ?? 0) < room.stake) return setError('Bu stol uchun tangangiz yetarli emas');
+    if (room.stake > 0 && (me?.cash ?? 0) < room.stake) return setError('Bu stol uchun pulingiz yetarli emas');
     onJoin(room);
   };
 
   const quick = () => {
-    const stake = filter === 'all' ? 100 : filter;
+    const stake = filter === 'all' ? QUICK_STAKE : filter;
     const open = list.find((r) => r.freeSeats > 0 && r.stake === stake);
     if (open) return tryJoin(toLobby(open));
     tryJoin({ id: `TEZKOR-${game.toUpperCase()}-${stake}`, name: `Tezkor ${GAMES[game].name}`, game, maxPlayers: GAMES[game].defaultCount, stake, isPairMode: game === 'kozel' });
@@ -64,7 +64,7 @@ export const LobbyView: React.FC<Props> = ({ game, inviteCode, onBack, onJoin, o
         <button type="button" onClick={onBack} aria-label="Orqaga" className="w-10 h-10 rounded-full kc-btn-ghost flex items-center justify-center cursor-pointer">
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <CoinPill onClick={onOpenShop} />
+        <CashPill />
       </div>
       <div className="flex items-center gap-3 mt-3">
         <div className="w-14 rounded-xl bg-[#17232D] border border-[#293743] py-1 flex justify-center">
@@ -108,7 +108,7 @@ export const LobbyView: React.FC<Props> = ({ game, inviteCode, onBack, onJoin, o
                 </div>
                 <div className="flex items-center gap-3 text-[12px] text-[#98A6B3] font-semibold mt-0.5">
                   <span className="inline-flex items-center gap-1 text-[#F5C45E]">
-                    <CoinDot size={13} /> {r.stake ? formatCoins(r.stake) : 'Bepul'}
+                    <CashDot size={12} /> {r.stake ? formatCoins(r.stake) : 'Bepul'}
                   </span>
                   <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" />{r.humans}/{r.playerCount}</span>
                   <span className={r.started ? 'text-[#F5C45E]' : 'text-[#00C987]'}>{r.started ? 'O‘yinda' : 'Kutilmoqda'}</span>
@@ -146,7 +146,7 @@ export const LobbyView: React.FC<Props> = ({ game, inviteCode, onBack, onJoin, o
         <CreateRoomModal
           game={game}
           inviteCode={inviteCode}
-          coins={me?.coins ?? 0}
+          coins={me?.cash ?? 0}
           onClose={() => setShowCreate(false)}
           onCreate={(room) => {
             setShowCreate(false);
@@ -190,7 +190,7 @@ const Modal: React.FC<{ title: string; onClose: () => void; children: React.Reac
 const CreateRoomModal: React.FC<{ game: GameId; inviteCode: string; coins: number; onClose: () => void; onCreate: (r: LobbyRoom) => void }> = ({ game, inviteCode, coins, onClose, onCreate }) => {
   const [name, setName] = useState('Mening xonam');
   const [count, setCount] = useState<2 | 3 | 4>(GAMES[game].defaultCount);
-  const [stake, setStake] = useState<number>(100);
+  const [stake, setStake] = useState<number>(coins >= QUICK_STAKE ? QUICK_STAKE : 0);
   const [pair, setPair] = useState(false);
   return (
     <Modal title="Xona yaratish" onClose={onClose}>

@@ -20,7 +20,15 @@ export const RewardStrip: React.FC<{ reward: MatchReward | null }> = ({ reward }
   const ach = reward.newAchievements.map((id) => ACHIEVEMENTS.find((a) => a.id === id)).filter(Boolean);
   return (
     <motion.div initial={{ y: 8, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="mt-3 space-y-2">
-      <div className="grid grid-cols-3 gap-2">
+      <div className={`grid gap-2 ${reward.cashDelta ? 'grid-cols-4' : 'grid-cols-3'}`}>
+        {reward.cashDelta !== 0 && (
+          <div className="rounded-xl bg-[#00C987]/12 border border-[#00C987]/40 py-2">
+            <div className={`font-head text-lg font-black ${reward.cashDelta >= 0 ? 'text-[#39E6AB]' : 'text-[#FF5268]'}`}>
+              {reward.cashDelta >= 0 ? '+' : '−'}{formatCoins(Math.abs(reward.cashDelta))}
+            </div>
+            <div className="text-[10px] text-[#98A6B3] font-semibold">pul</div>
+          </div>
+        )}
         <div className="rounded-xl bg-[#F5C45E]/12 border border-[#F5C45E]/40 py-2">
           <div className={`font-head text-lg font-black ${reward.coinsDelta >= 0 ? 'text-[#F5C45E]' : 'text-[#FF5268]'}`}>
             {reward.coinsDelta >= 0 ? '+' : '−'}{formatCoins(Math.abs(reward.coinsDelta))}

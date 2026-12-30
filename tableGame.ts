@@ -142,7 +142,7 @@ export class TableManager {
     const name = (p.name || 'O‘yinchi').slice(0, 24);
     let seat = g.seats.find((s) => s.userId === p.userId);
     if (!seat && g.stake > 0 && this.economy && !this.economy.store.canAfford(p.userId, g.stake)) {
-      return this.sendError(p.userId, 'Bu stol uchun tangangiz yetarli emas');
+      return this.sendError(p.userId, 'Bu stol uchun pulingiz yetarli emas');
     }
     if (!seat) {
       if (!g.started) {

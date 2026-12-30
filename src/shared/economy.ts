@@ -3,13 +3,21 @@
 import type { GameId } from '../games/types';
 
 export const START_COINS = 5000;
-export const STAKES = [0, 100, 500, 1000, 5000] as const;
+/** O'yin puli — stollarda tikiladigan ikkinchi virtual valyuta (haqiqiy pul emas, chiqarib bo'lmaydi) */
+export const START_CASH = 10000;
+/** 1 tanga = 10 pul (tanga → pul) */
+export const CASH_PER_COIN = 10;
+/** Pul → tanga: 20 pul = 1 tanga (qaytarishda kurs past) */
+export const CASH_PER_COIN_SELL = 20;
+export const STAKES = [0, 1000, 5000, 10000, 50000] as const;
 export type Stake = (typeof STAKES)[number];
-export const STAKE_NAMES: Record<number, string> = { 0: 'Bepul', 100: 'Bronza', 500: 'Kumush', 1000: 'Oltin', 5000: 'Olmos' };
+export const STAKE_NAMES: Record<number, string> = { 0: 'Bepul', 1000: 'Bronza', 5000: 'Kumush', 10000: 'Oltin', 50000: 'Olmos' };
+export const QUICK_STAKE = 1000;
 export const COMMISSION = 0.05;
 export const BOT_WIN_REWARD = 50;
-export const BAILOUT_COINS = 100;
-export const BAILOUT_THRESHOLD = 100;
+/** Pul tugasa: kuniga bir marta yordam (pulda) */
+export const BAILOUT_CASH = 2000;
+export const BAILOUT_THRESHOLD = 1000;
 export const START_RATING = 1000;
 
 // ---------- Kunlik mukofotlar ----------
@@ -193,6 +201,8 @@ export interface MeView {
   /** Kelgan do'stlik so'rovlari soni */
   friendRequests: number;
   coins: number;
+  /** O'yin puli */
+  cash: number;
   xp: number;
   level: { level: number; name: string; xp: number; nextXp: number | null };
   rating: number; // eng yaxshi o'yin reytingi
@@ -237,6 +247,8 @@ export interface MatchReward {
   game: GameId;
   won: boolean;
   coinsDelta: number;
+  /** O'yin puli o'zgarishi (stavka) */
+  cashDelta: number;
   xp: number;
   ratingDelta: number;
   newAchievements: string[];

@@ -15,6 +15,7 @@ import { soundFX } from './utils/sound';
 import { multiplayerClient, PublicRoomInfo, RemotePlayerProfile } from './utils/socketClient';
 import { api, MeProvider, onServer, useMe } from './utils/api';
 import type { GameInvite } from './shared/economy';
+import { QUICK_STAKE } from './shared/economy';
 import { BottomNav, GameSheet, GamesView, HomeView, Tab } from './components/home/HomeViews';
 import { LobbyView, LobbyRoom } from './components/home/LobbyView';
 import { ShopView } from './components/screens/ShopView';
@@ -167,7 +168,7 @@ function Shell() {
     });
 
   const quickOnline = (g: GameId = game) =>
-    joinRoom({ id: `TEZKOR-${g.toUpperCase()}-100`, name: `Tezkor ${GAMES[g].name}`, game: g, maxPlayers: GAMES[g].defaultCount, stake: 100, isPairMode: g === 'kozel' });
+    joinRoom({ id: `TEZKOR-${g.toUpperCase()}-${QUICK_STAKE}`, name: `Tezkor ${GAMES[g].name}`, game: g, maxPlayers: GAMES[g].defaultCount, stake: QUICK_STAKE, isPairMode: g === 'kozel' });
 
   const exitTable = () => {
     multiplayerClient.syncProfile(playerName, playerPhotoUrl, null);

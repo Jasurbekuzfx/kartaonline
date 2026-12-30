@@ -7,7 +7,7 @@ import path from 'path';
 import type { GameId } from './src/games/types';
 import { GAME_ORDER } from './src/games/types';
 import {
-  START_COINS, START_RATING, COMMISSION, BOT_WIN_REWARD, BAILOUT_COINS, BAILOUT_THRESHOLD,
+  START_COINS, START_CASH, CASH_PER_COIN, CASH_PER_COIN_SELL, START_RATING, COMMISSION, BOT_WIN_REWARD, BAILOUT_CASH, BAILOUT_THRESHOLD,
   DAILY_REWARDS, DAILY_CHEST_BONUS, WHEEL_PRIZES, DAILY_TASKS, ALL_TASKS_BONUS, XP_FINISH, XP_WIN,
   levelOf, leagueOf, itemPrice, FREE_ITEMS, CARD_BACKS, TABLE_CLOTHS, STICKERS, ACHIEVEMENTS,
   MeView, FriendView, LeaderRow, MatchReward, DirectMessage, TaskCounter,
@@ -20,6 +20,7 @@ export interface UserRecord {
   photoUrl: string | null;
   friendCode: string;
   coins: number;
+  cash: number;
   xp: number;
   stats: Record<string, { played: number; won: number; rating: number }>;
   totalPlayed: number;
@@ -77,6 +78,7 @@ export class UserStore {
   }
 
   private migrate(u: UserRecord): UserRecord {
+    if (typeof u.cash !== 'number') u.cash = START_CASH;
     for (const g of GAME_ORDER) u.stats[g] ??= { played: 0, won: 0, rating: START_RATING };
     for (const f of FREE_ITEMS) if (!u.inventory.includes(f)) u.inventory.push(f);
     return u;
@@ -110,7 +112,7 @@ export class UserStore {
       while (this.byCode.has(code));
       u = {
         userId, token, name: clean(name) || 'O‘yinchi', photoUrl: null, friendCode: code,
-        coins: START_COINS, xp: 0, stats: {}, totalPlayed: 0, totalWon: 0, winStreak: 0,
+        coins: START_COINS, cash: START_CASH, xp: 0, stats: {}, totalPlayed: 0, totalWon: 0, winStreak: 0,
         inventory: [...FREE_ITEMS], equipped: { back: 'back_klassik', table: 'table_klassik' },
         achievements: [], daily: { streak: 0, lastDay: null }, wheelDay: null, bailoutAt: 0,
         tasks: { day: dayKey(), counts: {}, claimed: [] }, weekly: { week: weekKey(), points: 0 },
@@ -162,14 +164,14 @@ export class UserStore {
     const lg = leagueOf(rating);
     return {
       userId: u.userId, name: u.name, photoUrl: u.photoUrl, friendRequests: u.reqIn.length, friendCode: u.friendCode,
-      coins: u.coins, xp: u.xp, level: levelOf(u.xp), rating,
+      coins: u.coins, cash: u.cash, xp: u.xp, level: levelOf(u.xp), rating,
       league: { id: lg.id, name: lg.name, color: lg.color },
       stats: Object.fromEntries(GAME_ORDER.map((g) => [g, u.stats[g]])) as MeView['stats'],
       totalPlayed: u.totalPlayed, totalWon: u.totalWon, winStreak: u.winStreak,
       inventory: u.inventory, equipped: u.equipped, achievements: u.achievements,
       daily: { streak, canClaim, todayIndex },
       wheelReady: u.wheelDay !== today,
-      bailoutReady: u.coins < BAILOUT_THRESHOLD && Date.now() - u.bailoutAt > 86_400_000,
+      bailoutReady: u.cash < BAILOUT_THRESHOLD && Date.now() - u.bailoutAt > 86_400_000,
       tasks,
       allTasksBonusReady: tasks.every((t) => t.claimed) && !u.tasks.claimed.includes('all'),
       weeklyPoints: u.weekly.points,
@@ -237,10 +239,27 @@ export class UserStore {
   }
 
   claimBailout(u: UserRecord): string | null {
-    if (u.coins >= BAILOUT_THRESHOLD) return 'Balansingiz yetarli';
+    if (u.cash >= BAILOUT_THRESHOLD) return 'Balansingiz yetarli';
     if (Date.now() - u.bailoutAt < 86_400_000) return 'Yordam bonusi kuniga bir marta';
     u.bailoutAt = Date.now();
-    u.coins += BAILOUT_COINS;
+    u.cash += BAILOUT_CASH;
+    this.save();
+    return null;
+  }
+
+  /** Valyuta almashtirish: 'buy' — tanga → pul, 'sell' — pul → tanga. amount: tanga soni */
+  exchange(u: UserRecord, dir: 'buy' | 'sell', coins: number): string | null {
+    if (!Number.isInteger(coins) || coins <= 0 || coins > 1_000_000) return 'Noto‘g‘ri miqdor';
+    if (dir === 'buy') {
+      if (u.coins < coins) return 'Tangangiz yetarli emas';
+      u.coins -= coins;
+      u.cash += coins * CASH_PER_COIN;
+    } else {
+      const need = coins * CASH_PER_COIN_SELL;
+      if (u.cash < need) return 'Pulingiz yetarli emas';
+      u.cash -= need;
+      u.coins += coins;
+    }
     this.save();
     return null;
   }
@@ -288,15 +307,15 @@ export class UserStore {
   charge(userId: string, stake: number): number {
     const u = this.users.get(userId);
     if (!u || stake <= 0) return 0;
-    const paid = Math.min(u.coins, stake);
-    u.coins -= paid;
+    const paid = Math.min(u.cash, stake);
+    u.cash -= paid;
     this.save();
     return paid;
   }
 
   canAfford(userId: string, stake: number) {
     const u = this.users.get(userId);
-    return !!u && u.coins >= stake;
+    return !!u && u.cash >= stake;
   }
 
   /**
@@ -325,11 +344,19 @@ export class UserStore {
       const st = (u.stats[game] ??= { played: 0, won: 0, rating: START_RATING });
       const before = new Set(u.achievements);
       // Tanga
-      let coinsDelta = -p.paid;
+      // Stavka — o'yin pulida; botlarni yutish bonusi — tangada
+      let coinsDelta = 0;
+      let cashDelta = -p.paid;
       if (p.won) {
-        const gain = stake > 0 && hasHumanOpponent ? share : p.paid + BOT_WIN_REWARD;
-        u.coins += gain;
-        coinsDelta += gain;
+        if (stake > 0 && hasHumanOpponent) {
+          u.cash += share;
+          cashDelta += share;
+        } else {
+          u.cash += p.paid;
+          cashDelta += p.paid;
+          u.coins += BOT_WIN_REWARD;
+          coinsDelta += BOT_WIN_REWARD;
+        }
       }
       // Reyting (ELO): raqiblar o'rtacha reytingiga nisbatan; faqat botlar bo'lsa K kichik
       const opp = players.filter((x) => x !== p && (game === 'kozel' ? x.won !== p.won : true)).map((x) => x.userId);
@@ -372,7 +399,7 @@ export class UserStore {
           coinsDelta += ach.reward;
         }
       }
-      out.set(u.userId, { game, won: p.won, coinsDelta, xp, ratingDelta, newAchievements });
+      out.set(u.userId, { game, won: p.won, coinsDelta, cashDelta, xp, ratingDelta, newAchievements });
     }
     this.save();
     return out;

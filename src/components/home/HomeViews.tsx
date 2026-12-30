@@ -5,7 +5,7 @@ import { Bell, Bot, BookOpen, Gamepad2, Globe, Home, Trophy, User, Users, Zap, X
 import { GAMES, GAME_ORDER, GameId } from '../../games/types';
 import { useMe } from '../../utils/api';
 import { DAILY_TASKS } from '../../shared/economy';
-import { CoinPill } from '../screens/CoinPill';
+import { CashPill, CoinPill } from '../screens/CoinPill';
 import { UserAvatar } from '../screens/common';
 
 export type Tab = 'home' | 'games' | 'rating' | 'friends' | 'profile';
@@ -110,7 +110,10 @@ export const HomeView: React.FC<HomeProps> = ({ onOpenDaily, onOpenShop, onOpenG
             <span className="w-1.5 h-1.5 rounded-full bg-[#00C987]" /> Onlayn
           </div>
         </div>
-        <CoinPill onClick={onOpenShop} />
+        <div className="flex flex-col items-end gap-1">
+          <CoinPill onClick={onOpenShop} />
+          <CashPill />
+        </div>
         <button type="button" onClick={onOpenDaily} aria-label="Bildirishnomalar" className="relative w-10 h-10 rounded-full kc-btn-ghost flex items-center justify-center cursor-pointer">
           <Bell className="w-5 h-5 text-[#F5F7FA]" />
           {(canClaim || tasksLeft > 0 || me?.wheelReady) && <span className="absolute top-2 right-2.5 w-2 h-2 rounded-full bg-[#FF5268]" />}
@@ -173,7 +176,7 @@ export const HomeView: React.FC<HomeProps> = ({ onOpenDaily, onOpenShop, onOpenG
         </div>
         <div className="text-left flex-1">
           <div className="font-head text-lg font-extrabold text-[#F5F7FA]">Tezkor o‘yin</div>
-          <div className="text-[12px] text-[#98A6B3]">Tasodifiy stolga kirish · 100 tanga</div>
+          <div className="text-[12px] text-[#98A6B3]">Tasodifiy stolga kirish · 1 000 pul</div>
         </div>
         <ChevronRight className="w-5 h-5 text-[#00C987]" />
       </button>
@@ -243,7 +246,10 @@ export const GamesView: React.FC<{ onOpenGame: (g: GameId) => void; onlineCounts
         </div>
         <p className="text-[12px] text-[#98A6B3] mt-0.5">O‘yinni tanlang va boshlang</p>
       </div>
-      <CoinPill onClick={onOpenShop} />
+      <div className="flex flex-col items-end gap-1">
+        <CoinPill onClick={onOpenShop} />
+        <CashPill />
+      </div>
     </div>
     {GAME_ORDER.map((g, i) => (
       <motion.button initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06, duration: 0.35, ease: [0.22, 1, 0.36, 1] }} key={g} type="button" onClick={() => onOpenGame(g)} className="w-full kc-card p-3 flex items-center gap-3 text-left cursor-pointer active:scale-[0.98] transition hover:border-[#00C987]/60">

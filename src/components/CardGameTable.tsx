@@ -15,7 +15,7 @@ import { TABLE_CLOTHS } from '../shared/economy';
 import { useMe } from '../utils/api';
 import { StickerControl, RewardStrip, useMatchReward, VoiceControl } from './table/TableSocial';
 import { useSpeaking } from '../utils/voice';
-import { CoinDot, formatCoins } from './screens/CoinPill';
+import { CashDot, formatCoins } from './screens/CoinPill';
 
 interface Props {
   roomId: string;
@@ -410,7 +410,7 @@ export const CardGameTable: React.FC<Props> = ({
             <h1 className="font-head text-lg font-extrabold text-[#F5F7FA]">{meta.name}</h1>
             {stake > 0 && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F5C45E]/12 border border-[#F5C45E]/40 text-[11px] font-bold text-[#F5C45E]">
-                <CoinDot size={12} /> {formatCoins(stake)}
+                <CashDot size={11} /> {formatCoins(stake)}
               </span>
             )}
             {view && view.round > 0 && (

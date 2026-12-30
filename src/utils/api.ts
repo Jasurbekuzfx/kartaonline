@@ -25,6 +25,7 @@ export const api = {
   spinWheel: () => call<{ prizeIndex: number; coins: number; me: MeView }>('wheel:spin'),
   claimTask: (id: string) => call<{ me: MeView }>('tasks:claim', { id }),
   claimBailout: () => call<{ me: MeView }>('bailout:claim'),
+  exchange: (dir: 'buy' | 'sell', coins: number) => call<{ me: MeView }>('cash:exchange', { dir, coins }),
   buy: (itemId: string) => call<{ me: MeView }>('shop:buy', { itemId }),
   equip: (itemId: string) => call<{ me: MeView }>('shop:equip', { itemId }),
   leaderboard: (scope: 'weekly' | 'all' | 'friends', game: GameId | 'all' = 'all') =>

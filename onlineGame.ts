@@ -140,7 +140,7 @@ export class OnlineGameManager {
     let seat = g.seats.find((s) => s.userId === p.userId);
 
     if (!seat && g.stake > 0 && this.economy && !this.economy.store.canAfford(p.userId, g.stake)) {
-      this.sendError(p.userId, 'Bu stol uchun tangangiz yetarli emas');
+      this.sendError(p.userId, 'Bu stol uchun pulingiz yetarli emas');
       return;
     }
     if (!seat) {

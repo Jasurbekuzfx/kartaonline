@@ -221,9 +221,9 @@ export const DailyRewardModal: React.FC<{ onClose: () => void }> = ({ onClose })
           </AnimatePresence>
         )}
 
-        {me && me.coins < 100 && me.bailoutReady && (
+        {me && me.bailoutReady && (
           <div className="kc-card p-3 flex items-center gap-3" style={{ borderColor: '#FF5268' }}>
-            <div className="flex-1 text-xs"><div className="font-bold text-[#F5F7FA]">Tangalar tugadimi?</div><div className="kc-muted">100 tanga bepul yordam</div></div>
+            <div className="flex-1 text-xs"><div className="font-bold text-[#F5F7FA]">O‘yin puli tugadimi?</div><div className="kc-muted">2 000 pul bepul yordam (kuniga 1 marta)</div></div>
             <motion.button whileTap={{ scale: 0.94 }} disabled={busy} onClick={() => void claim(api.claimBailout)} className="kc-btn-green px-3 py-1.5 text-xs">Olish</motion.button>
           </div>
         )}

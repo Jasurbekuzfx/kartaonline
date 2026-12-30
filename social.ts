@@ -94,6 +94,7 @@ export class Social {
     });
     on('tasks:claim', (p, ack) => reply(ack, this.store.claimTask(me(), String(p.id))));
     on('bailout:claim', (_p, ack) => reply(ack, this.store.claimBailout(me())));
+    on('cash:exchange', (p, ack) => reply(ack, this.store.exchange(me(), p.dir === 'sell' ? 'sell' : 'buy', Number(p.coins))));
     on('shop:buy', (p, ack) => reply(ack, this.store.buy(me(), String(p.itemId))));
     on('shop:equip', (p, ack) => reply(ack, this.store.equip(me(), String(p.itemId))));
 
