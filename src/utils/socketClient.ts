@@ -1,5 +1,21 @@
 import type { Card, Suit } from '../rules/burkozelRules';
 import { io, Socket } from 'socket.io-client';
+import type { GameId, PlayerView, RoundResult, TableGameId, EnginePhase } from '../games/types';
+
+interface TableStateMsg {
+  roomId: string;
+  game: TableGameId;
+  roomName: string;
+  phase: 'waiting' | EnginePhase;
+  isHost: boolean;
+  mySeat: number;
+  playerCount: number;
+  players: { userId: string | null; name: string; isBot: boolean; photoUrl: string | null }[];
+  view: PlayerView | null;
+  result: RoundResult | null;
+  turnRemainingMs: number | null;
+  turnTimeMs: number;
+}
 
 export interface RemotePlayerProfile {
   socketId: string;
@@ -33,9 +49,13 @@ export interface OnlineSeatView {
   teamId?: number;
 }
 
+export type { TableStateMsg };
+
 export interface PublicRoomInfo {
   roomId: string;
+  stake: number;
   name: string;
+  game: GameId;
   playerCount: 2 | 3 | 4;
   isPairMode: boolean;
   difficulty: 'oson' | 'ortacha' | 'kuchli';
@@ -82,6 +102,33 @@ class MultiplayerClient {
       savedId = 'usr_' + Math.random().toString(36).substring(2, 10);
     }
     this.userId = savedId;
+    // Maxfiy token: server shu bilan profil egasini tasdiqlaydi (tanga, reyting)
+    let token = '';
+    try {
+      token = localStorage.getItem('burkozel_token') || '';
+      if (token.length < 16) {
+        token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem('burkozel_token', token);
+      }
+    } catch {
+      token = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    }
+    let name = 'O‘yinchi';
+    try {
+      name = localStorage.getItem('burkozel_player_name') || name;
+    } catch {}
+    this.socket = io({
+      transports: ['websocket', 'polling'],
+      auth: { userId: this.userId, token, name },
+    });
+    // Token mos kelmasa (boshqa qurilma/eski ma'lumot) — yangi profil bilan qayta ulanamiz
+    this.socket.on('auth:reset', () => {
+      try {
+        localStorage.removeItem('burkozel_user_id');
+        localStorage.removeItem('burkozel_token');
+      } catch {}
+      window.location.reload();
+    });
   }
 
   public connect(
@@ -90,12 +137,7 @@ class MultiplayerClient {
     onPlayersSync: (players: RemotePlayerProfile[]) => void,
     onChatMessage?: (msg: RealtimeChatMessage) => void
   ) {
-    if (!this.socket) {
-      this.socket = io({
-        transports: ['websocket', 'polling'],
-      });
-    }
-
+    if (!this.socket) return;
     this.socket.off('players:sync');
     this.socket.on('players:sync', (players: RemotePlayerProfile[]) => {
       onPlayersSync(players);
@@ -169,9 +211,26 @@ class MultiplayerClient {
     };
   }
 
+  /** Durak, Bura, Kozel, 108 stol holatiga obuna */
+  public subscribeTable(
+    onState: (state: TableStateMsg) => void,
+    onError: (message: string) => void
+  ): () => void {
+    if (!this.socket) return () => {};
+    const socket = this.socket;
+    socket.on('table:state', onState);
+    socket.on('table:error', onError);
+    return () => {
+      socket.off('table:state', onState);
+      socket.off('table:error', onError);
+    };
+  }
+
   /** Online o'yin harakatini serverga yuborish (userId avtomatik qo'shiladi) */
   public emitGame(
-    event: 'game:join' | 'game:leave' | 'game:start' | 'game:play' | 'game:next',
+    event:
+      | 'game:join' | 'game:leave' | 'game:start' | 'game:play' | 'game:next'
+      | 'table:join' | 'table:leave' | 'table:start' | 'table:act' | 'table:next',
     payload: Record<string, unknown>
   ) {
     this.socket?.emit(event, { ...payload, userId: this.userId });

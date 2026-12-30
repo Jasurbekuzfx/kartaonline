@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { AvatarIllustration } from './AvatarIllustration';
 import { multiplayerClient, PublicRoomInfo, RemotePlayerProfile } from '../utils/socketClient';
+import { GAMES, GAME_ORDER, GameId } from '../games/types';
 
 export interface OnlineRoom {
   id: string;
@@ -18,10 +19,12 @@ export interface OnlineRoom {
   maxPlayers: 2 | 3 | 4;
   modeLabel: 'Oddiy o‘yin' | 'Tezkor o‘yin' | 'Juftlik (2x2)';
   isPairMode?: boolean;
+  game: GameId;
 }
 
 interface OnlineLobbyViewProps {
   initialTab?: 'xonalar' | 'dostlar';
+  game: GameId;
   inviteCode: string;
   onlinePlayers: RemotePlayerProfile[];
   currentUserId: string;
@@ -41,11 +44,13 @@ const toLobbyRoom = (r: PublicRoomInfo): OnlineRoom => ({
   maxPlayers: r.playerCount,
   modeLabel: MODE_LABEL(r),
   isPairMode: r.isPairMode,
+  game: r.game,
 });
 
 
 export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
   initialTab = 'xonalar',
+  game,
   inviteCode,
   onlinePlayers,
   currentUserId,
@@ -65,6 +70,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newRoomName, setNewRoomName] = useState('Xorazm');
   const [newRoomPlayers, setNewRoomPlayers] = useState<2 | 3 | 4>(4);
+  const [newRoomGame, setNewRoomGame] = useState<GameId>(game);
   const [newRoomMode, setNewRoomMode] = useState<'Oddiy o‘yin' | 'Tezkor o‘yin' | 'Juftlik (2x2)'>('Oddiy o‘yin');
 
   const handleCopyCode = () => {
@@ -87,8 +93,9 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
       name: cleanName,
       currentPlayers: 1,
       maxPlayers: newRoomPlayers,
-      modeLabel: newRoomMode,
-      isPairMode: newRoomMode === 'Juftlik (2x2)' && newRoomPlayers === 4,
+      modeLabel: newRoomGame === 'burkozel' ? newRoomMode : 'Oddiy o‘yin',
+      isPairMode: newRoomGame === 'burkozel' ? newRoomMode === 'Juftlik (2x2)' && newRoomPlayers === 4 : newRoomGame === 'kozel',
+      game: newRoomGame,
     };
     setShowCreateModal(false);
     onJoinRoom(created);
@@ -106,6 +113,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
       currentPlayers: 2,
       maxPlayers: 4,
       modeLabel: 'Oddiy o‘yin',
+      game,
     };
     onJoinRoom(customRoom);
   };
@@ -189,8 +197,11 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                 className="px-3.5 py-2.5 rounded-xl btn-navy-panel flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <h3 className="text-white font-bold text-base leading-snug truncate">
-                    {room.name}
+                  <h3 className="text-white font-bold text-base leading-snug truncate flex items-center gap-1.5">
+                    <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/40 text-amber-200 text-[10px] font-extrabold uppercase">
+                      {GAMES[room.game]?.name ?? room.game}
+                    </span>
+                    <span className="truncate">{room.name}</span>
                   </h3>
                   <div className="flex items-center gap-2 text-xs text-slate-300 mt-0.5 flex-wrap">
                     <span className="inline-flex items-center gap-1 tabular-nums font-medium">
@@ -198,11 +209,15 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                       {info.humans}/{info.playerCount}
                     </span>
                     <span aria-hidden="true" className="text-slate-600">·</span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="text-red-400">♦</span>
-                      {room.modeLabel}
-                    </span>
-                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    {room.game === 'burkozel' && (
+                      <>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="text-red-400">♦</span>
+                          {room.modeLabel}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-600">·</span>
+                      </>
+                    )}
                     <span className={info.started ? 'text-amber-300' : 'text-emerald-300'}>
                       {info.started ? 'O‘yin ketmoqda' : 'Kutilmoqda'}
                     </span>
@@ -350,6 +365,27 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
             </div>
 
             <div>
+              <label className="block text-xs text-slate-300 mb-1.5">O‘yin</label>
+              <div className="flex flex-wrap gap-1.5">
+                {GAME_ORDER.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => {
+                      setNewRoomGame(g);
+                      if (!(GAMES[g].counts as number[]).includes(newRoomPlayers)) setNewRoomPlayers(GAMES[g].defaultCount);
+                    }}
+                    className={`px-3 h-9 rounded-xl font-bold text-xs cursor-pointer ${
+                      newRoomGame === g ? 'btn-gold-glossy' : 'bg-[#071120] text-slate-300 border border-slate-700'
+                    }`}
+                  >
+                    {GAMES[g].name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
               <label className="block text-xs text-slate-300 mb-1">Xona nomi</label>
               <input
                 type="text"
@@ -365,7 +401,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
                 O‘yinchilar soni
               </label>
               <div className="grid grid-cols-3 gap-2">
-                {([2, 3, 4] as const).map((cnt) => (
+                {GAMES[newRoomGame].counts.map((cnt) => (
                   <button
                     key={cnt}
                     type="button"
@@ -387,7 +423,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
               </div>
             </div>
 
-            <div>
+            <div className={newRoomGame === 'burkozel' ? '' : 'hidden'}>
               <label className="block text-xs text-slate-300 mb-1.5">O‘yin turi</label>
               <div className="grid grid-cols-1 gap-2">
                 {(['Oddiy o‘yin', 'Tezkor o‘yin', ...(newRoomPlayers === 4 ? (['Juftlik (2x2)'] as const) : [])] as const).map(

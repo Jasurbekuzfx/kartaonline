@@ -6,7 +6,7 @@
  */
 
 export type Suit = 'spades' | 'clubs' | 'diamonds' | 'hearts';
-export type Rank = '7' | '8' | '9' | 'J' | 'Q' | 'K' | '10' | 'A';
+export type Rank = '6' | '7' | '8' | '9' | 'J' | 'Q' | 'K' | '10' | 'A';
 export type BotDifficulty = 'oson' | 'ortacha' | 'kuchli' | 'usta';
 
 export interface Card {
@@ -76,6 +76,7 @@ export const RANK_POINTS: Record<Rank, number> = {
   '9': 0,
   '8': 0,
   '7': 0,
+  '6': 0,
 };
 
 // Burkozelda 10 Qirol, Dama, Valetdan katta turadi (A > 10 > K > Q > J > 9 > 8 > 7)
@@ -88,6 +89,7 @@ export const RANK_STRENGTH: Record<Rank, number> = {
   '9': 3,
   '8': 2,
   '7': 1,
+  '6': 0,
 };
 
 export const RANK_NAMES_UZ: Record<Rank, string> = {
@@ -99,6 +101,7 @@ export const RANK_NAMES_UZ: Record<Rank, string> = {
   '9': 'To‘qqizlik',
   '8': 'Sakkizlik',
   '7': 'Yettilik',
+  '6': 'Oltilik',
 };
 
 const ALL_SUITS: Suit[] = ['spades', 'clubs', 'diamonds', 'hearts'];

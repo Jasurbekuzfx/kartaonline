@@ -1,9 +1,11 @@
 import React from 'react';
+import { GAMES, GameId } from '../games/types';
 import { ChevronLeft, Play, Users } from 'lucide-react';
 import { BotDifficulty } from '../rules/burkozelRules';
 import { AvatarIllustration, AvatarId } from './AvatarIllustration';
 
 interface BotSetupViewProps {
+  game: GameId;
   difficulty: BotDifficulty;
   playerCount: 2 | 3 | 4;
   isPairMode: boolean;
@@ -47,6 +49,7 @@ const BOT_LEVELS: {
 ];
 
 export const BotSetupView: React.FC<BotSetupViewProps> = ({
+  game,
   difficulty,
   playerCount,
   isPairMode,
@@ -68,13 +71,20 @@ export const BotSetupView: React.FC<BotSetupViewProps> = ({
           <ChevronLeft className="w-6 h-6" />
         </button>
         <h1 className="text-lg font-extrabold text-white tracking-wide">
-          Bot bilan o‘ynash
+          Bot bilan · {GAMES[game].name}
         </h1>
         <div className="w-10" />
       </div>
 
+      {game !== 'burkozel' && (
+        <div className="my-auto text-center px-4">
+          <div className="font-display gold-title text-3xl font-black uppercase">{GAMES[game].name}</div>
+          <p className="text-slate-300 text-sm mt-2">{GAMES[game].short}</p>
+          <p className="text-slate-400 text-xs mt-1">Botlar o‘rtacha darajada o‘ynaydi. Har yurishga 30 soniya.</p>
+        </div>
+      )}
       {/* 2x2 Difficulty Grid */}
-      <div className="grid grid-cols-2 gap-3 my-auto py-2">
+      <div className={`grid grid-cols-2 gap-3 my-auto py-2 ${game !== 'burkozel' ? 'hidden' : ''}`}>
         {BOT_LEVELS.map((lvl) => {
           const isSelected = difficulty === lvl.id;
           return (
@@ -109,7 +119,7 @@ export const BotSetupView: React.FC<BotSetupViewProps> = ({
             O‘yinchilar soni
           </div>
           <div className="grid grid-cols-3 gap-2.5">
-            {([2, 3, 4] as const).map((cnt) => {
+            {GAMES[game].counts.map((cnt) => {
               const active = playerCount === cnt;
               return (
                 <button
@@ -132,7 +142,7 @@ export const BotSetupView: React.FC<BotSetupViewProps> = ({
           </div>
 
           {/* 4-Player Team/Pair Mode Option */}
-          {playerCount === 4 && (
+          {playerCount === 4 && game === 'burkozel' && (
             <div className="mt-3 pt-2.5 border-t border-slate-700/60 flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs text-slate-200 font-semibold">
                 <Users className="w-4 h-4 text-amber-400" />

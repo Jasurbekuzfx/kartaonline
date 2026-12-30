@@ -1,348 +1,351 @@
 /**
- * @license
- * SPDX-License-Identifier: Apache-2.0
+ * KARTA CLUB — Burkozel, Durak, Bura, Kozel, 108.
+ * Ilova karkasi: pastki navigatsiya (5 bo'lim), lobby, o'yin stollari, do'kon, kunlik mukofot.
  */
-
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { BotDifficulty } from './rules/burkozelRules';
-import { MainMenuView } from './components/MainMenuView';
-import { OnlineLobbyView, OnlineRoom } from './components/OnlineLobbyView';
 import { BotSetupView } from './components/BotSetupView';
 import { GameTableView } from './components/GameTableView';
+import { CardGameTable } from './components/CardGameTable';
 import { RulesView } from './components/RulesView';
 import { SettingsView } from './components/SettingsView';
+import { GAMES, GameId, TableGameId } from './games/types';
 import { soundFX } from './utils/sound';
-import {
-  multiplayerClient,
-  RemotePlayerProfile,
-} from './utils/socketClient';
-import { Trophy, Sparkles, ShieldCheck, Layers } from 'lucide-react';
+import { multiplayerClient, PublicRoomInfo, RemotePlayerProfile } from './utils/socketClient';
+import { api, MeProvider, onServer, useMe } from './utils/api';
+import type { GameInvite } from './shared/economy';
+import { BottomNav, GameSheet, GamesView, HomeView, Tab } from './components/home/HomeViews';
+import { LobbyView, LobbyRoom } from './components/home/LobbyView';
+import { ShopView } from './components/screens/ShopView';
+import { RatingView } from './components/screens/RatingView';
+import { FriendsView } from './components/screens/FriendsView';
+import { ProfileView } from './components/screens/ProfileView';
+import { DailyRewardModal } from './components/screens/DailyRewardModal';
 
-export type ScreenMode =
-  | 'MENU'
-  | 'ONLINE'
-  | 'FRIENDS'
-  | 'BOT_SETUP'
-  | 'GAME_TABLE'
-  | 'RULES'
-  | 'SETTINGS';
+type Overlay = null | 'LOBBY' | 'BOT_SETUP' | 'GAME_TABLE' | 'RULES' | 'SETTINGS' | 'SHOP';
+
+interface ActiveTable {
+  game: GameId;
+  roomId: string;
+  roomName: string;
+  count: 2 | 3 | 4;
+  stake: number;
+  solo: boolean;
+  isPairMode: boolean;
+  online: boolean;
+}
+
+const read = (k: string) => {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+const write = (k: string, v: string | null) => {
+  try {
+    if (v === null) localStorage.removeItem(k);
+    else localStorage.setItem(k, v);
+  } catch {}
+};
 
 export default function App() {
-  const [screen, setScreen] = useState<ScreenMode>('MENU');
+  return (
+    <MeProvider>
+      <Shell />
+    </MeProvider>
+  );
+}
 
-  // User Profile & Preferences (Persisted in localStorage & Synced via WebSockets)
-  const [playerName, setPlayerName] = useState<string>(() => {
-    try {
-      return localStorage.getItem('burkozel_player_name') || 'Javohir';
-    } catch {
-      return 'Javohir';
-    }
+function Shell() {
+  const { me } = useMe();
+  const [tab, setTab] = useState<Tab>('home');
+  const [overlay, setOverlay] = useState<Overlay>(null);
+  const [sheetGame, setSheetGame] = useState<GameId | null>(null);
+  const [game, setGame] = useState<GameId>(() => {
+    const g = read('burkozel_game') as GameId | null;
+    return g && g in GAMES ? g : 'burkozel';
   });
+  const [table, setTable] = useState<ActiveTable | null>(null);
+  const [showDaily, setShowDaily] = useState(false);
+  const [dailyAutoShown, setDailyAutoShown] = useState(false);
+  const [invite, setInvite] = useState<GameInvite | null>(null);
+  const [rooms, setRooms] = useState<PublicRoomInfo[]>([]);
 
-  const [playerPhotoUrl, setPlayerPhotoUrl] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem('burkozel_player_photo') || null;
-    } catch {
-      return null;
-    }
-  });
-
+  const [playerName, setPlayerName] = useState(() => read('burkozel_player_name') || 'O‘yinchi');
+  const [playerPhotoUrl, setPlayerPhotoUrl] = useState<string | null>(() => read('burkozel_player_photo'));
   const [onlinePlayers, setOnlinePlayers] = useState<RemotePlayerProfile[]>([]);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [autoSortHand, setAutoSortHand] = useState(true);
+  const [difficulty, setDifficulty] = useState<BotDifficulty>('ortacha');
+  const [botCount, setBotCount] = useState<2 | 3 | 4>(4);
+  const [botPair, setBotPair] = useState(false);
+
   // Har bir o'yinchining o'z xona kodi (do'stlar shu kod bilan kiradi)
   const [inviteCode] = useState<string>(() => {
-    const fresh = () => Math.random().toString(36).substring(2, 8).toUpperCase();
-    try {
-      const saved = localStorage.getItem('burkozel_invite_code');
-      if (saved) return saved;
-      const code = fresh();
-      localStorage.setItem('burkozel_invite_code', code);
-      return code;
-    } catch {
-      return fresh();
-    }
+    const saved = read('burkozel_invite_code');
+    if (saved) return saved;
+    const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+    write('burkozel_invite_code', code);
+    return code;
   });
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
-  const [autoSortHand, setAutoSortHand] = useState<boolean>(true);
 
-  // Match Settings
-  const [difficulty, setDifficulty] = useState<BotDifficulty>('oson');
-  const [playerCount, setPlayerCount] = useState<2 | 3 | 4>(4);
-  const [isPairMode, setIsPairMode] = useState<boolean>(false);
-  const [roomTitle, setRoomTitle] = useState<string>('Xona 2841');
-  const [roomName, setRoomName] = useState<string>('');
-  const [isOnlineGame, setIsOnlineGame] = useState<boolean>(false);
-
-  // Connect to Real-Time Socket.IO Server on Mount
   useEffect(() => {
-    multiplayerClient.connect(playerName, playerPhotoUrl, (players) => {
-      setOnlinePlayers(players);
-    });
+    multiplayerClient.connect(playerName, playerPhotoUrl, setOnlinePlayers);
+    return multiplayerClient.subscribeRooms(setRooms);
   }, []);
 
-  const handleUpdatePlayerName = (newName: string) => {
-    setPlayerName(newName);
-    try {
-      localStorage.setItem('burkozel_player_name', newName);
-    } catch {}
-    multiplayerClient.syncProfile(newName, playerPhotoUrl, roomTitle);
+  // Serverdagi profil bilan ism/rasmni moslash
+  useEffect(() => {
+    if (!me) return;
+    if (me.name !== playerName || (me.photoUrl ?? null) !== (playerPhotoUrl ?? null)) {
+      api.updateProfile(playerName, playerPhotoUrl).catch(() => {});
+    }
+  }, [me?.userId]);
+
+  // Kunlik sovg'a tayyor bo'lsa — bir marta o'zi ochiladi
+  useEffect(() => {
+    if (me && me.daily.canClaim && !dailyAutoShown) {
+      setDailyAutoShown(true);
+      setShowDaily(true);
+    }
+  }, [me, dailyAutoShown]);
+
+  // Do'stdan o'yinga taklif
+  useEffect(
+    () =>
+      onServer<GameInvite>('invite:received', (inv) => {
+        soundFX.playSpecialCombo();
+        setInvite(inv);
+      }),
+    []
+  );
+
+  const onlineCounts = useMemo(() => {
+    const c: Partial<Record<GameId, number>> = {};
+    for (const r of rooms) c[r.game] = (c[r.game] ?? 0) + 1;
+    return c;
+  }, [rooms]);
+
+  const chooseGame = (g: GameId) => {
+    setGame(g);
+    write('burkozel_game', g);
   };
 
-  const handleUpdatePlayerPhoto = (newPhotoUrl: string | null) => {
-    setPlayerPhotoUrl(newPhotoUrl);
-    try {
-      if (newPhotoUrl) {
-        localStorage.setItem('burkozel_player_photo', newPhotoUrl);
-      } else {
-        localStorage.removeItem('burkozel_player_photo');
-      }
-    } catch {}
-    multiplayerClient.syncProfile(playerName, newPhotoUrl, roomTitle);
+  const handleName = (n: string) => {
+    setPlayerName(n);
+    write('burkozel_player_name', n);
+    api.updateProfile(n, playerPhotoUrl).catch(() => {});
+    multiplayerClient.syncProfile(n, playerPhotoUrl, table?.roomId ?? null);
+  };
+  const handlePhoto = (url: string | null) => {
+    setPlayerPhotoUrl(url);
+    write('burkozel_player_photo', url);
+    api.updateProfile(playerName, url).catch(() => {});
+    multiplayerClient.syncProfile(playerName, url, table?.roomId ?? null);
   };
 
-  const handleToggleSound = () => {
-    const next = !soundEnabled;
-    setSoundEnabled(next);
-    soundFX.enabled = next;
+  // ---------- O'yinga kirish ----------
+  const enterTable = (t: ActiveTable) => {
+    setTable(t);
+    setSheetGame(null);
+    multiplayerClient.joinRoom(playerName, playerPhotoUrl, t.roomId);
+    setOverlay('GAME_TABLE');
   };
 
-  const handleStartQuickBotGame = () => {
-    setRoomTitle('Xona 2841');
-    multiplayerClient.joinRoom(playerName, playerPhotoUrl, 'Xona 2841');
-    setIsOnlineGame(false);
-    setScreen('GAME_TABLE');
+  const joinRoom = (r: LobbyRoom) =>
+    enterTable({
+      game: r.game, roomId: `Xona #${r.id}`, roomName: r.name, count: r.maxPlayers, stake: r.stake,
+      solo: false, isPairMode: r.isPairMode, online: true,
+    });
+
+  const startBots = (g: GameId, count: 2 | 3 | 4, pair = false) =>
+    enterTable({
+      game: g, roomId: g === 'burkozel' ? 'Xona 2841' : `Bot #${Math.random().toString(36).slice(2, 8)}`,
+      roomName: `${GAMES[g].name} · botlar`, count, stake: 0, solo: true, isPairMode: pair, online: false,
+    });
+
+  const quickOnline = (g: GameId = game) =>
+    joinRoom({ id: `TEZKOR-${g.toUpperCase()}-100`, name: `Tezkor ${GAMES[g].name}`, game: g, maxPlayers: GAMES[g].defaultCount, stake: 100, isPairMode: g === 'kozel' });
+
+  const exitTable = () => {
+    multiplayerClient.syncProfile(playerName, playerPhotoUrl, null);
+    const wasOnline = table?.online;
+    setTable(null);
+    setOverlay(wasOnline ? 'LOBBY' : null);
   };
 
-  const handleJoinOnlineRoom = (room: OnlineRoom) => {
-    // Server xonani shu nom bilan taniydi: kod bilan kirgan do'st ham aynan shu xonaga tushadi
-    const title = `Xona #${room.id}`;
-    setPlayerCount(room.maxPlayers);
-    setIsPairMode(Boolean(room.isPairMode));
-    setDifficulty(room.modeLabel === 'Tezkor o‘yin' ? 'kuchli' : 'ortacha');
-    setRoomTitle(title);
-    setRoomName(room.name);
-    multiplayerClient.joinRoom(playerName, playerPhotoUrl, title);
-    setIsOnlineGame(true);
-    setScreen('GAME_TABLE');
+  const acceptInvite = (inv: GameInvite) => {
+    setInvite(null);
+    chooseGame(inv.game);
+    joinRoom({
+      id: inv.roomId.replace(/^Xona #/, ''), name: inv.roomName || 'Do‘st xonasi', game: inv.game,
+      maxPlayers: inv.count as 2 | 3 | 4, stake: inv.stake, isPairMode: inv.game === 'kozel',
+    });
   };
 
-  const handleQuickOnlineMatch = () => {
-    const title = 'Xona #TEZKOR';
-    setRoomName('Tezkor o‘yin');
-    setPlayerCount(4);
-    setIsPairMode(false);
-    setDifficulty('ortacha');
-    setRoomTitle(title);
-    multiplayerClient.joinRoom(playerName, playerPhotoUrl, title);
-    setIsOnlineGame(true);
-    setScreen('GAME_TABLE');
+  const openGame = (g: GameId) => {
+    chooseGame(g);
+    setSheetGame(g);
+  };
+
+  // ---------- Ko'rinish ----------
+  const renderTab = () => {
+    switch (tab) {
+      case 'home':
+        return (
+          <HomeView
+            onOpenDaily={() => setShowDaily(true)}
+            onOpenShop={() => setOverlay('SHOP')}
+            onOpenGame={openGame}
+            onQuickOnline={() => quickOnline()}
+            onQuickBots={() => startBots(game, GAMES[game].defaultCount)}
+            onOpenProfile={() => setTab('profile')}
+          />
+        );
+      case 'games':
+        return <GamesView onOpenGame={openGame} onlineCounts={onlineCounts} onOpenShop={() => setOverlay('SHOP')} />;
+      case 'rating':
+        return <RatingView />;
+      case 'friends':
+        return <FriendsView onJoinInvite={acceptInvite} />;
+      case 'profile':
+        return <ProfileView onOpenSettings={() => setOverlay('SETTINGS')} onOpenShop={() => setOverlay('SHOP')} onEditPhoto={() => setOverlay('SETTINGS')} />;
+    }
+  };
+
+  const renderOverlay = () => {
+    switch (overlay) {
+      case 'LOBBY':
+        return <LobbyView game={game} inviteCode={inviteCode} onBack={() => setOverlay(null)} onJoin={joinRoom} onOpenShop={() => setOverlay('SHOP')} />;
+      case 'SHOP':
+        return <ShopView onBack={() => setOverlay(null)} />;
+      case 'RULES':
+        return <RulesView game={game} onBack={() => setOverlay(null)} />;
+      case 'SETTINGS':
+        return (
+          <SettingsView
+            playerName={playerName}
+            playerPhotoUrl={playerPhotoUrl}
+            soundEnabled={soundEnabled}
+            autoSortHand={autoSortHand}
+            onChangePlayerName={handleName}
+            onChangePlayerPhoto={handlePhoto}
+            onToggleSound={() => {
+              soundFX.enabled = !soundEnabled;
+              setSoundEnabled(!soundEnabled);
+            }}
+            onToggleAutoSort={() => setAutoSortHand((v) => !v)}
+            onBack={() => setOverlay(null)}
+          />
+        );
+      case 'BOT_SETUP':
+        return (
+          <BotSetupView
+            game={game}
+            difficulty={difficulty}
+            playerCount={botCount}
+            isPairMode={botPair}
+            onChangeDifficulty={setDifficulty}
+            onChangePlayerCount={setBotCount}
+            onChangePairMode={setBotPair}
+            onStartGame={() => startBots(game, botCount, botPair && botCount === 4)}
+            onBack={() => setOverlay(null)}
+          />
+        );
+      case 'GAME_TABLE':
+        if (!table) return null;
+        if (table.game !== 'burkozel') {
+          return (
+            <CardGameTable
+              key={table.roomId}
+              roomId={table.roomId}
+              roomName={table.roomName}
+              game={table.game as TableGameId}
+              playerCount={table.count}
+              stake={table.stake}
+              solo={table.solo}
+              playerName={playerName}
+              playerPhotoUrl={playerPhotoUrl}
+              onExit={exitTable}
+            />
+          );
+        }
+        return (
+          <GameTableView
+            key={table.roomId}
+            roomTitle={table.roomId}
+            roomName={table.roomName}
+            stake={table.stake}
+            playerName={playerName}
+            playerPhotoUrl={playerPhotoUrl}
+            onlinePlayers={onlinePlayers}
+            currentUserId={multiplayerClient.userId}
+            playerCount={table.count}
+            isPairMode={table.isPairMode}
+            difficulty={difficulty}
+            autoSortHand={autoSortHand}
+            isOnline={table.online}
+            onChangePlayerPhoto={handlePhoto}
+            onExitToMenu={exitTable}
+          />
+        );
+      default:
+        return null;
+    }
   };
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[#040B16] text-slate-100 flex items-center justify-center lg:p-6 overflow-hidden">
-      <div className="w-full max-w-6xl flex items-center justify-center gap-8">
-        {/* Main Mobile Miniapp Frame */}
-        <main className="w-full sm:w-[412px] h-[100dvh] sm:h-[820px] sm:max-h-[94vh] bg-gradient-to-b from-[#0C1D36] via-[#081528] to-[#050D1A] sm:rounded-[38px] sm:border-2 sm:border-amber-500/40 shadow-[0_20px_60px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col shrink-0 relative">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={screen}
-              initial={{ opacity: 0, x: 14 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -14 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-              className="w-full h-full flex flex-col"
-            >
-              {screen === 'MENU' && (
-                <MainMenuView
-                  playerName={playerName}
-                  playerPhotoUrl={playerPhotoUrl}
-                  onChangePlayerPhoto={handleUpdatePlayerPhoto}
-                  onQuickPlay={handleStartQuickBotGame}
-                  onOpenOnline={() => setScreen('ONLINE')}
-                  onOpenBots={() => setScreen('BOT_SETUP')}
-                  onOpenFriends={() => setScreen('FRIENDS')}
-                  onOpenRules={() => setScreen('RULES')}
-                  onOpenSettings={() => setScreen('SETTINGS')}
-                />
-              )}
-
-              {(screen === 'ONLINE' || screen === 'FRIENDS') && (
-                <OnlineLobbyView
-                  initialTab={screen === 'FRIENDS' ? 'dostlar' : 'xonalar'}
-                  inviteCode={inviteCode}
-                  onlinePlayers={onlinePlayers}
-                  currentUserId={multiplayerClient.userId}
-                  onBack={() => setScreen('MENU')}
-                  onJoinRoom={handleJoinOnlineRoom}
-                  onQuickMatch={handleQuickOnlineMatch}
-                />
-              )}
-
-              {screen === 'BOT_SETUP' && (
-                <BotSetupView
-                  difficulty={difficulty}
-                  playerCount={playerCount}
-                  isPairMode={isPairMode}
-                  onChangeDifficulty={setDifficulty}
-                  onChangePlayerCount={setPlayerCount}
-                  onChangePairMode={setIsPairMode}
-                  onStartGame={() => {
-                    const levelNames: Record<BotDifficulty, string> = {
-                      oson: 'Oson Bot',
-                      ortacha: 'O‘rtacha Bot',
-                      kuchli: 'Kuchli Bot',
-                      usta: 'Usta Bot',
-                    };
-                    const title = `${levelNames[difficulty]} · ${playerCount} kishi${
-                      isPairMode && playerCount === 4 ? ' (2x2)' : ''
-                    }`;
-                    setRoomTitle(title);
-                    multiplayerClient.joinRoom(
-                      playerName,
-                      playerPhotoUrl,
-                      title
-                    );
-                    setIsOnlineGame(false);
-                    setScreen('GAME_TABLE');
-                  }}
-                  onBack={() => setScreen('MENU')}
-                />
-              )}
-
-              {screen === 'GAME_TABLE' && (
-                <GameTableView
-                  roomTitle={roomTitle}
-                  roomName={roomName}
-                  playerName={playerName}
-                  playerPhotoUrl={playerPhotoUrl}
-                  onlinePlayers={onlinePlayers}
-                  currentUserId={multiplayerClient.userId}
-                  playerCount={playerCount}
-                  isPairMode={isPairMode}
-                  difficulty={difficulty}
-                  autoSortHand={autoSortHand}
-                  isOnline={isOnlineGame}
-                  onChangePlayerPhoto={handleUpdatePlayerPhoto}
-                  onExitToMenu={() => {
-                    multiplayerClient.syncProfile(playerName, playerPhotoUrl, null);
-                    setScreen('MENU');
-                  }}
-                />
-              )}
-
-              {screen === 'RULES' && (
-                <RulesView onBack={() => setScreen('MENU')} />
-              )}
-
-              {screen === 'SETTINGS' && (
-                <SettingsView
-                  playerName={playerName}
-                  playerPhotoUrl={playerPhotoUrl}
-                  soundEnabled={soundEnabled}
-                  autoSortHand={autoSortHand}
-                  onChangePlayerName={handleUpdatePlayerName}
-                  onChangePlayerPhoto={handleUpdatePlayerPhoto}
-                  onToggleSound={handleToggleSound}
-                  onToggleAutoSort={() => setAutoSortHand((v) => !v)}
-                  onBack={() => setScreen('MENU')}
-                />
-              )}
+    <div className="min-h-[100dvh] w-full bg-[#04080C] text-[#F5F7FA] flex items-center justify-center sm:p-6 overflow-hidden">
+      <main className="relative w-full sm:w-[412px] h-[100dvh] sm:h-[820px] sm:max-h-[94vh] kc-bg sm:rounded-[38px] sm:border sm:border-[#293743] shadow-[0_20px_60px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col shrink-0">
+        <AnimatePresence mode="wait">
+          {overlay ? (
+            <motion.div key={`o-${overlay}`} initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -14 }} transition={{ duration: 0.2 }} className="relative w-full flex-1 min-h-0 flex flex-col">
+              {renderOverlay()}
             </motion.div>
-          </AnimatePresence>
-        </main>
+          ) : (
+            <motion.div key={`t-${tab}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="relative flex-1 min-h-0 flex flex-col">
+              <div className="flex-1 min-h-0">{renderTab()}</div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {!overlay && <BottomNav tab={tab} onChange={setTab} friendBadge={me?.friendRequests ?? 0} />}
 
-        {/* Desktop Companion Reference Panel */}
-        <aside className="hidden lg:flex flex-col justify-between w-[420px] h-[820px] max-h-[93vh] rounded-[34px] bg-[#091526]/90 border border-slate-800/90 p-6 shadow-2xl space-y-5">
-          <div>
-            <div className="font-display text-2xl font-black tracking-wider gold-title">
-              BURKOZEL MINIAPP
+        {sheetGame && !overlay && (
+          <GameSheet
+            game={sheetGame}
+            onClose={() => setSheetGame(null)}
+            onOnline={() => {
+              setSheetGame(null);
+              setOverlay('LOBBY');
+            }}
+            onBots={() => {
+              const g = sheetGame;
+              setSheetGame(null);
+              setBotCount(GAMES[g].defaultCount);
+              setOverlay('BOT_SETUP');
+            }}
+            onRules={() => {
+              setSheetGame(null);
+              setOverlay('RULES');
+            }}
+          />
+        )}
+
+        {showDaily && <DailyRewardModal onClose={() => setShowDaily(false)} />}
+
+        {invite && tab !== 'friends' && overlay !== 'GAME_TABLE' && (
+          <div className="absolute top-3 left-3 right-3 z-50 kc-card-glow p-3 flex items-center gap-3">
+            <div className="text-2xl">🃏</div>
+            <div className="flex-1 text-[13px] font-semibold">
+              <b>{invite.fromName}</b> sizni {GAMES[invite.game].name} o‘yiniga taklif qildi
             </div>
-            <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-              O‘zbek tilidagi klassik 32 talik karta o‘yini (7, 8, 9, 10, Valet,
-              Dama, Qirol, Tuz). Har bir o‘yinchi o‘z shaxsiy rasmini yuklashi
-              mumkin va u real vaqtda barcha ishtirokchilarga ko‘rinadi.
-            </p>
+            <button type="button" onClick={() => acceptInvite(invite)} className="px-3 h-9 kc-btn-green text-xs cursor-pointer">Qo‘shilish</button>
+            <button type="button" onClick={() => setInvite(null)} aria-label="Yopish" className="px-2 h-9 kc-btn-ghost text-xs cursor-pointer">✕</button>
           </div>
-
-
-          <div className="space-y-3 flex-1 overflow-y-auto pr-1">
-            <div className="p-3.5 rounded-2xl btn-navy-panel space-y-2">
-              <div className="flex items-center gap-2 text-amber-300 font-bold text-xs">
-                <Layers className="w-4 h-4" />
-                <span>Karta ochkolari (Jami 120 ochko)</span>
-              </div>
-              <div className="grid grid-cols-3 gap-1.5 text-xs tabular-nums">
-                <div className="p-2 rounded-lg bg-[#050D1A] text-center">
-                  <span className="font-extrabold text-white">Tuz:</span>{' '}
-                  <span className="text-amber-400 font-bold">11</span>
-                </div>
-                <div className="p-2 rounded-lg bg-[#050D1A] text-center">
-                  <span className="font-extrabold text-white">10:</span>{' '}
-                  <span className="text-amber-400 font-bold">10</span>
-                </div>
-                <div className="p-2 rounded-lg bg-[#050D1A] text-center">
-                  <span className="font-extrabold text-white">Qirol:</span>{' '}
-                  <span className="text-amber-400 font-bold">4</span>
-                </div>
-                <div className="p-2 rounded-lg bg-[#050D1A] text-center">
-                  <span className="font-extrabold text-white">Dama:</span>{' '}
-                  <span className="text-amber-400 font-bold">3</span>
-                </div>
-                <div className="p-2 rounded-lg bg-[#050D1A] text-center">
-                  <span className="font-extrabold text-white">Valet:</span>{' '}
-                  <span className="text-amber-400 font-bold">2</span>
-                </div>
-                <div className="p-2 rounded-lg bg-[#050D1A] text-center">
-                  <span className="font-extrabold text-white">9–7:</span>{' '}
-                  <span className="text-slate-400 font-bold">0</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-2xl btn-navy-panel space-y-1.5 text-xs">
-              <div className="flex items-center gap-2 text-amber-300 font-bold">
-                <Sparkles className="w-4 h-4" />
-                <span>Maxsus kombinatsiyalar</span>
-              </div>
-              <p className="text-slate-300">
-                • <strong className="text-white">Bura:</strong> 4 ta kozir karta
-              </p>
-              <p className="text-slate-300">
-                • <strong className="text-white">Molodka:</strong> Bir xil mastdagi 4 ta karta
-              </p>
-              <p className="text-slate-300">
-                • <strong className="text-white">Moskva:</strong> 3 ta Tuz (biri kozir)
-              </p>
-              <p className="text-slate-300">
-                • <strong className="text-white">To‘rtta oxir:</strong> 4 ta 10 yoki 4 ta Tuz
-              </p>
-            </div>
-
-            <div className="p-3.5 rounded-2xl btn-navy-panel space-y-1.5 text-xs tabular-nums">
-              <div className="flex items-center gap-2 text-amber-300 font-bold">
-                <Trophy className="w-4 h-4" />
-                <span>Jarima ochkolari (12 gacha)</span>
-              </div>
-              <p className="text-slate-300">• 61+ ochko — 0 jarima</p>
-              <p className="text-slate-300">• 31–60 ochko — 2 jarima</p>
-              <p className="text-slate-300">
-                • 0–30 ochko (kamida 1 yurish yutsa) — 4 jarima
-              </p>
-              <p className="text-slate-300">
-                • Yurish yutmasa — 6 jarima
-              </p>
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
-            <span className="flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              Online sinxronizatsiya faol
-            </span>
-            <span>Faol: {onlinePlayers.length} o‘yinchi</span>
-          </div>
-        </aside>
-      </div>
+        )}
+      </main>
     </div>
   );
 }

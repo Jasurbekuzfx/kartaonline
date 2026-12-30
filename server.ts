@@ -4,6 +4,9 @@ import { Server } from 'socket.io';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import { OnlineGameManager, JoinPayload } from './onlineGame';
+import { TableManager, TableJoinPayload } from './tableGame';
+import type { EngineAction } from './src/games/types';
+import { Social } from './social';
 
 export interface ConnectedPlayerProfile {
   socketId: string;
@@ -29,10 +32,21 @@ async function startServer() {
   });
 
   const games = new OnlineGameManager(io);
+  const tables = new TableManager(io, () => games.scheduleRoomList());
+  games.extraRooms = () => tables.listRooms();
 
   // Authoritative Server State for Players & Room Members
   const playersByUserId = new Map<string, ConnectedPlayerProfile>();
   const socketToUserId = new Map<string, string>();
+
+  // Profil, tanga, reyting, do'stlar
+  const social = new Social(io, (uid) => playersByUserId.get(uid)?.roomId ?? null);
+  games.economy = social;
+  tables.economy = social;
+
+  // Ovozli chat: xona -> (socketId -> userId)
+  const voiceRooms = new Map<string, Map<string, string>>();
+  const voiceOf = new Map<string, string>();
 
   function getActivePlayersList(): ConnectedPlayerProfile[] {
     return Array.from(playersByUserId.values());
@@ -81,6 +95,13 @@ async function startServer() {
 
   // WebSocket Real-Time Handlers
   io.on('connection', (socket) => {
+    social.attach(socket);
+    /** O'yin harakatlarida userId faqat tasdiqlangan ulanishdan olinadi */
+    const authed = <T extends { userId?: string }>(p: T): T | null => {
+      const uid = social.uidOf(socket);
+      if (!uid || !p || typeof p !== 'object') return null;
+      return { ...p, userId: uid };
+    };
     // Send current players immediately upon connection
     socket.emit('players:sync', getActivePlayersList());
 
@@ -186,23 +207,87 @@ async function startServer() {
     );
 
     // ---------- Online o'yin ----------
+    socket.on('table:join', (raw: TableJoinPayload) => {
+      const p = authed(raw);
+      if (p) tables.join(socket.id, p);
+    });
+    socket.on('table:leave', (raw: { userId: string; roomId: string }) => {
+      const p = authed(raw);
+      if (p && tables.ownsSocket(p.userId, socket.id)) tables.leave(p.userId, p.roomId);
+    });
+    socket.on('table:start', (raw: { userId: string; roomId: string }) => {
+      const p = authed(raw);
+      if (p && tables.ownsSocket(p.userId, socket.id)) tables.startNow(p.userId, p.roomId);
+    });
+    socket.on('table:act', (raw: { userId: string; roomId: string; action: EngineAction }) => {
+      const p = authed(raw);
+      if (p && tables.ownsSocket(p.userId, socket.id)) tables.act(p.userId, p.roomId, p.action);
+    });
+    socket.on('table:next', (raw: { userId: string; roomId: string }) => {
+      const p = authed(raw);
+      if (p && tables.ownsSocket(p.userId, socket.id)) tables.nextRound(p.userId, p.roomId);
+    });
     socket.on('rooms:get', () => games.sendRoomList(socket.id));
-    socket.on('game:join', (payload: JoinPayload) => games.join(socket.id, payload));
-    socket.on('game:leave', (p: { userId: string; roomId: string }) => {
-      if (p?.userId && games.ownsSocket(p.userId, socket.id)) games.leave(p.userId, p.roomId);
+
+    // ---------- Ovozli chat (WebRTC signalizatsiyasi: ovozning o'zi brauzerlar orasida) ----------
+    socket.on('voice:join', (p: { roomId?: string }) => {
+      const uid = social.uidOf(socket);
+      const roomId = String(p?.roomId ?? '');
+      if (!uid || !roomId || !socket.rooms.has(roomId)) return;
+      leaveVoice();
+      const set = voiceRooms.get(roomId) ?? new Map<string, string>();
+      socket.emit('voice:peers', [...set].map(([sid, userId]) => ({ socketId: sid, userId })));
+      set.set(socket.id, uid);
+      voiceRooms.set(roomId, set);
+      voiceOf.set(socket.id, roomId);
+      socket.to(roomId).emit('voice:peer-joined', { socketId: socket.id, userId: uid });
     });
-    socket.on('game:start', (p: { userId: string; roomId: string }) => {
-      if (p?.userId && games.ownsSocket(p.userId, socket.id)) games.startNow(p.userId, p.roomId);
+    socket.on('voice:signal', (p: { to?: string; data?: unknown }) => {
+      const roomId = voiceOf.get(socket.id);
+      const to = String(p?.to ?? '');
+      if (!roomId || voiceOf.get(to) !== roomId) return;
+      io.to(to).emit('voice:signal', { from: socket.id, data: p.data });
     });
-    socket.on('game:play', (p: { userId: string; roomId: string; cardIds: string[] }) => {
-      if (p?.userId && games.ownsSocket(p.userId, socket.id)) games.play(p.userId, p.roomId, p.cardIds);
+    socket.on('voice:speaking', (p: { on?: boolean }) => {
+      const roomId = voiceOf.get(socket.id);
+      const uid = social.uidOf(socket);
+      if (roomId && uid) socket.to(roomId).emit('voice:speaking', { userId: uid, on: Boolean(p?.on) });
     });
-    socket.on('game:next', (p: { userId: string; roomId: string }) => {
-      if (p?.userId && games.ownsSocket(p.userId, socket.id)) games.nextRound(p.userId, p.roomId);
+    const leaveVoice = () => {
+      const roomId = voiceOf.get(socket.id);
+      if (!roomId) return;
+      voiceOf.delete(socket.id);
+      const set = voiceRooms.get(roomId);
+      set?.delete(socket.id);
+      if (set && set.size === 0) voiceRooms.delete(roomId);
+      socket.to(roomId).emit('voice:peer-left', { socketId: socket.id });
+    };
+    socket.on('voice:leave', leaveVoice);
+    socket.on('disconnect', leaveVoice);
+    socket.on('game:join', (raw: JoinPayload) => {
+      const p = authed(raw);
+      if (p) games.join(socket.id, p);
+    });
+    socket.on('game:leave', (raw: { userId: string; roomId: string }) => {
+      const p = authed(raw);
+      if (p && games.ownsSocket(p.userId, socket.id)) games.leave(p.userId, p.roomId);
+    });
+    socket.on('game:start', (raw: { userId: string; roomId: string }) => {
+      const p = authed(raw);
+      if (p && games.ownsSocket(p.userId, socket.id)) games.startNow(p.userId, p.roomId);
+    });
+    socket.on('game:play', (raw: { userId: string; roomId: string; cardIds: string[] }) => {
+      const p = authed(raw);
+      if (p && games.ownsSocket(p.userId, socket.id)) games.play(p.userId, p.roomId, p.cardIds);
+    });
+    socket.on('game:next', (raw: { userId: string; roomId: string }) => {
+      const p = authed(raw);
+      if (p && games.ownsSocket(p.userId, socket.id)) games.nextRound(p.userId, p.roomId);
     });
 
     socket.on('disconnect', () => {
       games.disconnect(socket.id);
+      tables.disconnect(socket.id);
       const userId = socketToUserId.get(socket.id);
       if (userId) {
         socketToUserId.delete(socket.id);

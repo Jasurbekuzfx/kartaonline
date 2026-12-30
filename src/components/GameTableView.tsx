@@ -1,5 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { api, useMe } from '../utils/api';
+import { CardBackFace } from './CardBackFace';
+import { TABLE_CLOTHS } from '../shared/economy';
+import { StickerControl, RewardStrip, useMatchReward, VoiceControl } from './table/TableSocial';
+import { useSpeaking } from '../utils/voice';
+import { SpeakingRing } from './table/anim';
+import { motion, AnimatePresence, LayoutGroup } from 'motion/react';
+import { DEAL_MS, DEAL_STAGGER_MS, DECK_FROM_HAND, EASE_DEAL, EASE_PLAY, FlipCard, SHUFFLE_MS, ShuffleAnim } from './table/anim';
 import {
   ChevronLeft,
   MoreVertical,
@@ -70,6 +77,7 @@ interface ChatMessage {
 interface GameTableViewProps {
   roomTitle: string;
   roomName?: string;
+  stake?: number;
   playerName: string;
   playerPhotoUrl: string | null;
   onlinePlayers: RemotePlayerProfile[];
@@ -134,6 +142,7 @@ const AnimatedScoreCounter: React.FC<{ value: number; suffix?: string }> = ({
 export const GameTableView: React.FC<GameTableViewProps> = ({
   roomTitle,
   roomName,
+  stake = 0,
   playerName,
   playerPhotoUrl,
   onlinePlayers,
@@ -171,6 +180,10 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   const [showRoundModal, setShowRoundModal] = useState<boolean>(false);
   const [isMatchOver, setIsMatchOver] = useState<boolean>(false);
   const [showChat, setShowChat] = useState<boolean>(false);
+  const { me: profile } = useMe();
+  const cloth = TABLE_CLOTHS.find((c) => c.id === profile?.equipped.table) ?? TABLE_CLOTHS[0];
+  const [reward, clearReward] = useMatchReward();
+  const speaking = useSpeaking();
   const [showScoreDrawer, setShowScoreDrawer] = useState<boolean>(false);
   const [chatInput, setChatInput] = useState<string>('');
   const [messages, setMessages] = useState<ChatMessage[]>(() =>
@@ -833,6 +846,12 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     setTableThrows([]);
     setIsResolvingTrick(false);
     setIsMatchOver(matchEnded);
+    if (matchEnded && !isOnline) {
+      // Bot o'yini natijasi: g'alaba uchun kichik mukofot (server hisoblaydi)
+      const min = Math.min(...scoredPlayers.map((p) => p.penaltyPoints));
+      const meP = scoredPlayers.find((p) => p.isHuman);
+      api.reportBotMatch(Boolean(meP && meP.penaltyPoints === min)).catch(() => {});
+    }
     setShowRoundModal(true);
   };
 
@@ -964,6 +983,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
       multiplayerClient.emitGame('game:join', {
         roomId: roomTitle,
         roomName,
+        stake,
         name: playerName || 'Javohir',
         photoUrl: playerPhotoUrl,
         playerCount,
@@ -1032,6 +1052,28 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     getOpponentLayout();
   const humanPlayer = players[0];
   const humanCardCount = humanPlayer ? humanPlayer.hand.length : 0;
+
+  // ---------- Animatsiyalar: aralashtirish, tarqatish, kozir ochilishi ----------
+  const [shuffling, setShuffling] = useState(false);
+  const animRound = useRef<number | null>(null);
+  const prevHandIds = useRef<Set<string>>(new Set());
+  const isNewRound = animRound.current !== roundNumber && humanCardCount > 0;
+  useEffect(() => {
+    if (humanCardCount === 0 || animRound.current === roundNumber) return;
+    animRound.current = roundNumber;
+    setShuffling(true);
+    const t = setTimeout(() => setShuffling(false), SHUFFLE_MS);
+    return () => clearTimeout(t);
+  }, [roundNumber, humanCardCount]);
+  useEffect(() => {
+    prevHandIds.current = new Set(humanPlayer?.hand.map((c) => c.id) ?? []);
+  });
+  const newHandIds = (humanPlayer?.hand ?? []).filter((c) => !prevHandIds.current.has(c.id)).map((c) => c.id);
+  const dealDelay = (id: string) => {
+    const i = newHandIds.indexOf(id);
+    if (i < 0) return 0;
+    return (isNewRound || shuffling ? SHUFFLE_MS / 1000 : 0) + (i * DEAL_STAGGER_MS) / 1000;
+  };
   const isHumanActiveTurn =
     turnIndex === 0 && !isResolvingTrick && !showRoundModal && humanCardCount > 0;
 
@@ -1081,6 +1123,8 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
       <div
         className={`absolute ${posClasses} z-20 flex flex-col items-center select-none`}
       >
+        <div className="relative">
+        <SpeakingRing size={44} on={!!opp.userId && speaking.has(opp.userId)} />
         <motion.div
           animate={{ scale: isTurn ? 1.07 : 1 }}
           className={`w-11 h-11 rounded-full border-2 ${
@@ -1095,6 +1139,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             className="w-full h-full"
           />
         </motion.div>
+        </div>
 
         {/* Name Pill + Exact Hand Card Count */}
         <div className="-mt-1.5 z-10 flex items-center rounded-md overflow-hidden shadow-md border border-[#0B3B24]">
@@ -1117,15 +1162,9 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 style={{
                   transform: `translateX(${offsetX}px) rotate(${rotateAngle}deg)`,
                 }}
-                className="absolute w-6 h-8 rounded bg-gradient-to-br from-[#1E3A8A] to-[#0B1640] border border-amber-200/90 shadow-md overflow-hidden"
+                className="absolute"
               >
-                <div
-                  className="w-full h-full"
-                  style={{
-                    backgroundImage:
-                      'repeating-linear-gradient(45deg, rgba(251,191,36,0.22) 0 1px, transparent 1px 4px)',
-                  }}
-                />
+                <CardBackFace backId={profile?.equipped.back} className="w-6 h-8 rounded" emblemSize="text-[8px]" />
               </div>
             );
           })}
@@ -1154,7 +1193,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     return (
       <motion.div
         key={play.id}
-        initial={{
+        initial={seat === 'bottom' ? false : {
           opacity: 0,
           x: origin.x,
           y: origin.y,
@@ -1183,20 +1222,17 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         className="flex items-center justify-center -space-x-4 z-10"
       >
         {play.cards.map((c) => (
-          <PlayingCard
-            key={c.id}
-            card={c}
-            size="sm"
-            disabled
-            isTrump={c.suit === trumpSuit}
-          />
+          <motion.div key={c.id} layoutId={`bk-${c.id}`} transition={{ duration: 0.32, ease: EASE_PLAY }}>
+            <PlayingCard card={c} size="sm" disabled isTrump={c.suit === trumpSuit} />
+          </motion.div>
         ))}
       </motion.div>
     );
   };
 
   return (
-    <div className="relative flex flex-col justify-between h-full w-full bg-gradient-to-b from-[#0C1D36] via-[#081528] to-[#050D1A] text-white overflow-hidden select-none px-2 pt-2 pb-2">
+    <LayoutGroup id={`bk-${roomTitle}`}>
+    <div className="relative flex flex-col justify-between h-full w-full kc-bg text-white overflow-hidden select-none px-2 pt-2 pb-2">
       <div
         className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[28rem] h-[28rem] rounded-full opacity-40"
         style={{ background: 'radial-gradient(circle, #1E40AF 0%, transparent 70%)' }}
@@ -1233,6 +1269,8 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
           </div>
 
           <div className="flex items-center gap-0.5">
+            {isOnline && <StickerControl roomId={roomTitle} className="!w-8 !h-8 !rounded-xl" />}
+            <VoiceControl roomId={roomTitle} enabled={!!isOnline} compact />
             <button
               type="button"
               onClick={() => setShowChat(true)}
@@ -1300,7 +1338,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
           className="relative w-full flex-1 rounded-[128px] p-[10px] flex flex-col justify-between overflow-visible"
           style={{
             background:
-              'linear-gradient(160deg, #6B3A1A 0%, #3E1F0B 45%, #5C2E14 75%, #2C1508 100%)',
+              cloth.rim,
             boxShadow:
               'inset 0 0 0 2px rgba(251,191,36,0.55), inset 0 3px 6px rgba(255,215,0,0.25), 0 14px 34px rgba(0,0,0,0.7)',
           }}
@@ -1309,7 +1347,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             className="relative w-full h-full rounded-[118px] flex flex-col items-center justify-between overflow-visible"
             style={{
               background:
-                'radial-gradient(ellipse at 50% 45%, #1C8553 0%, #11643D 45%, #0A4428 80%, #062E1B 100%)',
+                cloth.felt,
               boxShadow: 'inset 0 0 55px rgba(0,0,0,0.6)',
             }}
           >
@@ -1341,8 +1379,12 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                     <span className="mb-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[9px] font-black uppercase tracking-wider shadow">
                       Kozir
                     </span>
-                    <div className={`rotate-[8deg] rounded-xl shadow-[0_0_18px_rgba(251,191,36,0.55)] ${deck.length === 0 ? 'opacity-50 grayscale' : ''}`}>
-                      <PlayingCard card={trumpCard} size="sm" isTrump disabled />
+                    <div key={`${roundNumber}-${trumpCard.id}`} style={{ perspective: 600 }} className={`rotate-[8deg] rounded-xl shadow-[0_0_18px_rgba(251,191,36,0.55)] ${deck.length === 0 ? 'opacity-50 grayscale' : ''}`}>
+                      <FlipCard
+                        delay={shuffling || isNewRound ? SHUFFLE_MS / 1000 + 0.5 : 0.2}
+                        back={<PlayingCard faceDown size="sm" />}
+                        front={<PlayingCard card={trumpCard} size="sm" isTrump disabled />}
+                      />
                     </div>
                   </div>
                 </div>
@@ -1356,6 +1398,11 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             {renderOpponentOnEdge(leftOpponent, 'left')}
             {renderOpponentOnEdge(rightOpponent, 'right')}
 
+            {shuffling && (
+              <div className="absolute inset-0 z-30 flex items-center justify-center pointer-events-none">
+                <ShuffleAnim backId={profile?.equipped.back} />
+              </div>
+            )}
             {/* Spacious Center Thrown Cards Cross Area */}
             <div className="my-auto flex flex-col items-center justify-center gap-1.5 z-10 pointer-events-none">
               <div className="flex items-center justify-center">
@@ -1419,7 +1466,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
         {/* Human Player's Cards Fanned Over Bottom Rim of the Table */}
         <div className="relative -mt-8 z-30 flex items-center justify-center -space-x-2 min-h-[98px] px-2">
-          <AnimatePresence mode="popLayout">
+          <AnimatePresence>
             {humanPlayer?.hand.map((card, idx) => {
               const total = humanPlayer.hand.length;
               const angle = (idx - (total - 1) / 2) * 6;
@@ -1429,24 +1476,22 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 <motion.div
                   key={card.id}
                   layout
-                  initial={{ opacity: 0, y: 24, scale: 0.8 }}
+                  layoutId={`bk-${card.id}`}
+                  initial={newHandIds.includes(card.id) ? { opacity: 0, x: DECK_FROM_HAND.x, y: DECK_FROM_HAND.y, rotate: -40, scale: 0.6 } : false}
                   animate={{
                     opacity: 1,
-                    y: isSelected ? -10 : archY,
-                    scale: 1,
+                    x: 0,
+                    y: isSelected ? -15 : archY,
+                    scale: isSelected ? 1.04 : 1,
                     rotate: isSelected ? 0 : angle,
                   }}
-                  exit={{
-                    opacity: 0,
-                    y: -60,
-                    scale: 0.7,
-                    transition: { duration: 0.16 },
-                  }}
                   transition={{
-                    type: 'spring',
-                    stiffness: 380,
-                    damping: 26,
+                    default: { duration: DEAL_MS / 1000, ease: EASE_DEAL, delay: dealDelay(card.id) },
+                    y: { duration: 0.16, ease: 'easeOut', delay: dealDelay(card.id) },
+                    scale: { duration: 0.16, ease: 'easeOut', delay: dealDelay(card.id) },
+                    layout: { duration: 0.32, ease: EASE_PLAY },
                   }}
+                  whileHover={isHumanActiveTurn ? { y: isSelected ? -15 : archY - 6 } : undefined}
                 >
                   <PlayingCard
                     card={card}
@@ -1712,6 +1757,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 })}
               </div>
 
+              {isMatchOver && <RewardStrip reward={reward} />}
               <div className="flex gap-2.5 pt-2">
                 <button
                   type="button"
@@ -1724,11 +1770,11 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
                 {isMatchOver ? (
                   <button
                     type="button"
-                    onClick={() =>
-                      isOnline
-                        ? multiplayerClient.emitGame('game:next', { roomId: roomTitle })
-                        : startNewMatch()
-                    }
+                    onClick={() => {
+                      clearReward();
+                      if (isOnline) multiplayerClient.emitGame('game:next', { roomId: roomTitle });
+                      else startNewMatch();
+                    }}
                     className="flex-1 h-11 rounded-xl btn-green-glossy text-white font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-4 h-4" />
@@ -1959,5 +2005,6 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
         )}
       </AnimatePresence>
     </div>
+    </LayoutGroup>
   );
 };

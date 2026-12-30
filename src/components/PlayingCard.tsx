@@ -1,4 +1,6 @@
 import React from 'react';
+import { useMe } from '../utils/api';
+import { CardBackFace } from './CardBackFace';
 import { motion } from 'motion/react';
 import { Card, SUIT_INFO } from '../rules/burkozelRules';
 
@@ -13,6 +15,12 @@ interface PlayingCardProps {
   onClick?: () => void;
   className?: string;
 }
+
+/** Foydalanuvchi do'kondan tanlagan karta orqa tarafi */
+const EquippedBack: React.FC = () => {
+  const { me } = useMe();
+  return <CardBackFace backId={me?.equipped.back} className="absolute inset-0 rounded-[inherit]" />;
+};
 
 export const PlayingCard: React.FC<PlayingCardProps> = ({
   card,
@@ -36,19 +44,9 @@ export const PlayingCard: React.FC<PlayingCardProps> = ({
     return (
       <motion.div
         layoutId={layoutId}
-        className={`${sizeClasses} relative select-none border-2 border-amber-200/90 shadow-[0_4px_10px_rgba(0,0,0,0.45)] overflow-hidden flex items-center justify-center ${className}`}
-        style={{
-          background: 'linear-gradient(145deg, #1E3A8A 0%, #172554 55%, #0B1640 100%)',
-        }}
+        className={`${sizeClasses} relative select-none shadow-[0_4px_10px_rgba(0,0,0,0.45)] overflow-hidden ${className}`}
       >
-        <div
-          className="absolute inset-[3px] rounded-[inherit] border border-amber-300/50"
-          style={{
-            backgroundImage:
-              'repeating-linear-gradient(45deg, rgba(251,191,36,0.16) 0 2px, transparent 2px 7px), repeating-linear-gradient(-45deg, rgba(251,191,36,0.16) 0 2px, transparent 2px 7px)',
-          }}
-        />
-        <span className="relative text-amber-300/80 text-[1.1em] drop-shadow">♦</span>
+        <EquippedBack />
       </motion.div>
     );
   }

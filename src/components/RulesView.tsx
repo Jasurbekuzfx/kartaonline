@@ -1,11 +1,71 @@
 import React from 'react';
 import { ChevronLeft, BookOpen, Award, Sparkles, AlertTriangle } from 'lucide-react';
 
+import { GAMES, GameId } from '../games/types';
+
 interface RulesViewProps {
+  game: GameId;
   onBack: () => void;
 }
 
-export const RulesView: React.FC<RulesViewProps> = ({ onBack }) => {
+const OTHER_RULES: Partial<Record<GameId, string[]>> = {
+  durak: [
+    '36 talik koloda, har kimga 6 tadan. Kolodaning oxirgi kartasi ochiladi — uning masti kozir.',
+    'Kartalar tartibi: 6 < 7 < 8 < 9 < 10 < Valet < Dama < Qirol < Tuz. Kozir har qanday oddiy kartani uradi.',
+    'Hujumchi karta tashlaydi, himoyachi uni katta karta yoki kozir bilan uradi. Hujumchi stolda bor qiymatdagi kartalarni qo‘shishi mumkin (ko‘pi bilan 6 ta).',
+    'Hammasi urilsa — “Bito”: kartalar chiqib ketadi, himoyachi keyingi hujumchi bo‘ladi. Ura olmasa — “Olish”: stoldagi hamma kartani oladi va navbatni o‘tkazib yuboradi.',
+    'Har yurishdan keyin qo‘llar 6 tagacha to‘ldiriladi. Koloda tugab, kartasi oxirgi qolgan o‘yinchi — DURAK.',
+    '5 marta durak bo‘lgan o‘yinchi o‘yinni yutqazadi.',
+  ],
+  bura: [
+    '36 talik koloda, har kimga 3 tadan. Kolodaning oxirgi kartasi — kozir.',
+    'Kartalar tartibi: 6 < 7 < 8 < 9 < Valet < Dama < Qirol < 10 < Tuz. Ochkolar: Tuz 11, 10 — 10, Qirol 4, Dama 3, Valet 2.',
+    'Birinchi yuruvchi 1–3 ta bir xil mastli karta tashlaydi. Qolganlar shuncha karta bilan javob beradi.',
+    'Hamma kartalarni ura olgan (har bir kartani o‘sha mastning kattasi yoki kozir bilan) o‘yinchi yurishni yutadi va kartalarni oladi. Keyin hamma 3 tagacha to‘ldiradi.',
+    'Raund oxirida: 61+ ochko — jarimasiz, 31–60 — 2 jarima, 31 dan kam — 4 jarima, birorta ham yurish yutmagan — 6 jarima.',
+    '12 jarimaga yetgan o‘yinchi yutqazadi.',
+  ],
+  kozel: [
+    '4 kishi, 2x2 juftlik: qarama-qarshi o‘tirganlar sherik. 36 talik koloda, har kimga 9 tadan.',
+    'Kozir doim Chillik (♣). Valetlar eng katta kozirlar: J♣ > J♠ > J♥ > J♦, keyin Tuz, 10, Qirol, Dama, 9, 8, 7, 6.',
+    'Birinchi tashlangan kartaning mastiga yurish shart. Masti bo‘lmasa — istalgan karta.',
+    'Eng katta kozir yoki yurilgan mastning eng kattasi yurishni oladi. Jami 120 ochko.',
+    '61+ ochko olgan juftlik raundni yutadi. Raqibga “ko‘z” yoziladi: oddiy — 1, 30 dan kam ochko — 2, birorta ham yurish ololmasa — 3. 60:60 bo‘lsa ko‘zlar keyingi raundga o‘tadi.',
+    '12 ko‘zga yetgan juftlik — KOZEL.',
+  ],
+  g108: [
+    '36 talik koloda, har kimga 5 tadan. Bitta karta ochib qo‘yiladi.',
+    'Ochiq karta bilan masti yoki qiymati bir xil karta tashlanadi. Bir xil qiymatli bir nechta kartani birdan tashlash mumkin. Mos karta bo‘lmasa — kolodadan 1 ta olinadi, mos kelmasa “Pas”.',
+    '8 — yana o‘zingiz yurasiz (mos karta bo‘lmasa, topguncha kolodadan olasiz). 6 — keyingi odam 1 ta ko‘taradi va yurmaydi; u ham 6 tashlasa, keyingisi 2 ta ko‘taradi va hokazo. 7 — keyingi odam 2 ta ko‘taradi va yurmaydi; 7 ga 7 tashlansa 4 ta va hokazo. Tuz — keyingi odam yurmaydi. Pika Qiroli — keyingi odam 4 ta ko‘taradi va yurmaydi.',
+    'Dama — istalgan kartaga tashlanadi va mastni o‘zingiz tanlaysiz.',
+    'Kimdir kartasini tugatsa, raund tugaydi. Qolganlar qo‘lidagi ochkoni yozadi: Tuz 11, 10 — 10, Qirol 4, Dama 3, Valet 2. Raundni Dama bilan tugatgan −20 (Pika Damasi −40) oladi.',
+    '108 dan oshgan o‘yinchi chiqadi, roppa-rosa 108 bo‘lsa — 0 ga tushadi. Oxirgi qolgan o‘yinchi g‘olib.',
+  ],
+};
+
+export const RulesView: React.FC<RulesViewProps> = ({ game, onBack }) => {
+  const other = OTHER_RULES[game];
+  if (other) {
+    return (
+      <div className="flex flex-col h-full w-full px-4 pt-3 pb-5 select-none">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-800/80">
+          <button type="button" onClick={onBack} className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-200 hover:bg-slate-800/60 cursor-pointer">
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+          <h1 className="text-lg font-extrabold text-white tracking-wide">{GAMES[game].name} qoidalari</h1>
+          <div className="w-10" />
+        </div>
+        <div className="flex-1 overflow-y-auto space-y-2.5 py-3 pr-1 text-[13px] leading-relaxed text-slate-200">
+          {other.map((r, i) => (
+            <p key={i} className="p-3 rounded-2xl btn-navy-panel">
+              <span className="text-amber-300 font-extrabold mr-1.5">{i + 1}.</span>
+              {r}
+            </p>
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col h-full w-full px-4 pt-3 pb-5 select-none">
       {/* Header */}

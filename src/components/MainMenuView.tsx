@@ -11,10 +11,13 @@ import {
 } from 'lucide-react';
 import { AvatarIllustration } from './AvatarIllustration';
 import { processProfileImageFile } from '../utils/imageUpload';
+import { GAMES, GAME_ORDER, GameId } from '../games/types';
 
 interface MainMenuViewProps {
   playerName: string;
   playerPhotoUrl: string | null;
+  game: GameId;
+  onChangeGame: (g: GameId) => void;
   onChangePlayerPhoto: (dataUrl: string | null) => void;
   onQuickPlay: () => void;
   onOpenOnline: () => void;
@@ -27,6 +30,8 @@ interface MainMenuViewProps {
 export const MainMenuView: React.FC<MainMenuViewProps> = ({
   playerName,
   playerPhotoUrl,
+  game,
+  onChangeGame,
   onChangePlayerPhoto,
   onQuickPlay,
   onOpenOnline,
@@ -151,8 +156,8 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
         </div>
 
         <div className="relative px-6 py-1.5 rounded-2xl bg-gradient-to-b from-[#172554]/90 to-[#0A1128]/95 border-2 border-amber-500/80 shadow-xl">
-          <h1 className="font-display text-3xl sm:text-4xl font-black tracking-wider gold-title">
-            BURKOZEL
+          <h1 className="font-display text-3xl sm:text-4xl font-black tracking-wider gold-title uppercase">
+            {GAMES[game].name}
           </h1>
         </div>
         <svg viewBox="0 0 180 22" className="w-36 h-5 mt-1 text-amber-400">
@@ -165,6 +170,25 @@ export const MainMenuView: React.FC<MainMenuViewProps> = ({
           />
           <circle cx="90" cy="11" r="3" fill="currentColor" />
         </svg>
+
+        {/* O'yin tanlash */}
+        <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+          {GAME_ORDER.map((g) => (
+            <button
+              key={g}
+              type="button"
+              onClick={() => onChangeGame(g)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold tracking-wide cursor-pointer transition ${
+                g === game
+                  ? 'bg-gradient-to-b from-amber-300 to-amber-500 text-slate-900 shadow-[0_0_14px_rgba(251,191,36,0.45)]'
+                  : 'btn-navy-panel text-slate-200'
+              }`}
+            >
+              {GAMES[g].name}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1.5 text-[11px] text-slate-400">{GAMES[game].short}</p>
       </div>
 
       {/* Main Action & Navigation Buttons */}

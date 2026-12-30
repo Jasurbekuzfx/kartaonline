@@ -4,6 +4,8 @@
  * faqat o'z qo'li ko'rsatiladi. Bo'sh joylarni botlar to'ldiradi.
  */
 import type { Server } from 'socket.io';
+import type { Social } from './social';
+import { STAKES } from './src/shared/economy';
 import {
   Card,
   Suit,
@@ -43,6 +45,9 @@ interface Throw {
 
 interface RoomGame {
   roomId: string;
+  /** Stol stavkasi (virtual tanga) va kim qancha to'lagani */
+  stake: number;
+  paid: Map<string, number>;
   /** Lobbyda ko'rinadigan xona nomi */
   name: string;
   playerCount: 2 | 3 | 4;
@@ -70,7 +75,9 @@ interface RoomGame {
 
 export interface PublicRoomInfo {
   roomId: string;
+  stake: number;
   name: string;
+  game: string;
   playerCount: 2 | 3 | 4;
   isPairMode: boolean;
   difficulty: BotDifficulty;
@@ -81,6 +88,7 @@ export interface PublicRoomInfo {
 
 export interface JoinPayload {
   roomId: string;
+  stake?: number;
   roomName?: string;
   userId: string;
   name: string;
@@ -131,6 +139,10 @@ export class OnlineGameManager {
     const name = (p.name || 'O‘yinchi').slice(0, 24);
     let seat = g.seats.find((s) => s.userId === p.userId);
 
+    if (!seat && g.stake > 0 && this.economy && !this.economy.store.canAfford(p.userId, g.stake)) {
+      this.sendError(p.userId, 'Bu stol uchun tangangiz yetarli emas');
+      return;
+    }
     if (!seat) {
       if (g.phase === 'waiting') {
         if (g.seats.length >= g.playerCount) {
@@ -255,6 +267,8 @@ export class OnlineGameManager {
     const playerCount = [2, 3, 4].includes(p.playerCount) ? p.playerCount : 4;
     return {
       roomId: p.roomId,
+      stake: (STAKES as readonly number[]).includes(Number(p.stake)) ? Number(p.stake) : 0,
+      paid: new Map(),
       name: String(p.roomName || p.roomId).trim().slice(0, 24) || p.roomId,
       playerCount,
       isPairMode: Boolean(p.isPairMode) && playerCount === 4,
@@ -309,6 +323,15 @@ export class OnlineGameManager {
       s.teamId = g.isPairMode ? i % 2 : undefined;
     });
     g.roundNumber = 1;
+    // Stavka: har bir odam o'yinchidan yechiladi
+    g.paid = new Map();
+    if (this.economy && g.stake > 0) {
+      for (const s of g.seats) {
+        if (s.isBot || !s.userId) continue;
+        g.paid.set(s.userId, this.economy.store.charge(s.userId, g.stake));
+        this.economy.pushMe(s.userId);
+      }
+    }
     this.dealRound(g, 0);
   }
 
@@ -432,6 +455,14 @@ export class OnlineGameManager {
       if (s.penaltyPoints >= 12) matchEnded = true;
     });
     g.phase = matchEnded ? 'matchOver' : 'roundOver';
+    if (matchEnded && this.economy) {
+      const min = Math.min(...g.seats.map((s) => s.penaltyPoints));
+      this.economy.settle(
+        'burkozel',
+        g.stake,
+        g.seats.map((s) => ({ userId: s.userId, won: s.penaltyPoints === min, paid: s.userId ? g.paid.get(s.userId) ?? 0 : 0 }))
+      );
+    }
     this.broadcast(g);
   }
 
@@ -530,10 +561,13 @@ export class OnlineGameManager {
   // ---------- Ochiq xonalar ro'yxati ----------
 
   private roomListTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Boshqa o'yinlar (Durak, Bura, ...) xonalari */
+  extraRooms: () => PublicRoomInfo[] = () => [];
+  economy: Social | null = null;
 
   /** Lobby uchun: ichida kamida bitta odam bor xonalar */
   listRooms(): PublicRoomInfo[] {
-    const out: PublicRoomInfo[] = [];
+    const out: PublicRoomInfo[] = [...this.extraRooms()];
     for (const g of this.rooms.values()) {
       const humans = g.seats.filter((s) => !s.isBot && s.userId).length;
       if (humans === 0) continue;
@@ -544,6 +578,8 @@ export class OnlineGameManager {
       out.push({
         roomId: g.roomId,
         name: g.name,
+        game: 'burkozel',
+        stake: g.stake,
         playerCount: g.playerCount,
         isPairMode: g.isPairMode,
         difficulty: g.difficulty,
@@ -566,7 +602,7 @@ export class OnlineGameManager {
   }
 
   /** Ko'p o'zgarishni bitta yuborishga yig'ish */
-  private scheduleRoomList() {
+  scheduleRoomList() {
     if (this.roomListTimer) return;
     this.roomListTimer = setTimeout(() => {
       this.roomListTimer = null;

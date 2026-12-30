@@ -2,8 +2,8 @@
 
 @layer base {
   body {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #06101e;
+    font-family: 'Manrope', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #080D13;
     color: #f8fafc;
     overflow-x: hidden;
     user-select: none;
@@ -104,3 +104,90 @@
   border-radius: 9999px;
 }
 
+
+/* ================= KARTA CLUB dizayn tizimi =================
+   Fon #080D13 · ikkinchi fon #101923 · kartochka #17232D · chegara #293743
+   Yashil #00C987 / #087A55 · Oltin #F5C45E · Qizil #FF5268 · Ko'k #4C9BFF · Binafsha #9B7AFF
+   Matn #F5F7FA / #98A6B3 */
+.font-head { font-family: 'Outfit', 'Manrope', sans-serif; }
+.kc-bg { background: radial-gradient(120% 60% at 50% 0%, #0F2A22 0%, #080D13 55%); }
+.kc-card {
+  background: #17232D;
+  border: 1px solid #293743;
+  border-radius: 16px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.2);
+}
+.kc-card-glow {
+  background: linear-gradient(180deg, rgba(0, 201, 135, 0.14), rgba(0, 201, 135, 0.03)), #17232D;
+  border: 1px solid rgba(0, 201, 135, 0.45);
+  border-radius: 16px;
+  box-shadow: 0 0 24px rgba(0, 201, 135, 0.15);
+}
+.kc-btn-green {
+  background: linear-gradient(180deg, #19E39F 0%, #00C987 45%, #08A672 100%);
+  color: #04140E;
+  font-weight: 800;
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(0, 201, 135, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.kc-btn-gold {
+  background: linear-gradient(180deg, #FFDB86 0%, #F5C45E 50%, #D9A43C 100%);
+  color: #1A1204;
+  font-weight: 800;
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(245, 196, 94, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.kc-btn-ghost {
+  background: #101923;
+  border: 1px solid #293743;
+  color: #F5F7FA;
+  font-weight: 700;
+  border-radius: 14px;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.kc-btn-green:active, .kc-btn-gold:active, .kc-btn-ghost:active { transform: scale(0.96); }
+.kc-btn-green:disabled, .kc-btn-gold:disabled { filter: grayscale(0.8) brightness(0.6); box-shadow: none; }
+.kc-chip {
+  background: #101923;
+  border: 1px solid #293743;
+  color: #98A6B3;
+  border-radius: 999px;
+  font-weight: 700;
+}
+.kc-chip-active {
+  background: rgba(0, 201, 135, 0.14);
+  border: 1px solid #00C987;
+  color: #F5F7FA;
+  border-radius: 999px;
+  font-weight: 800;
+}
+.kc-input {
+  background: #0D151D;
+  border: 1px solid #293743;
+  border-radius: 12px;
+  color: #F5F7FA;
+}
+.kc-input:focus { outline: none; border-color: #00C987; }
+.kc-gold-text { color: #F5C45E; }
+.kc-muted { color: #98A6B3; }
+.kc-scroll::-webkit-scrollbar { display: none; }
+
+/* Karta orqa tomonidagi yengil yaltirash (premium) */
+.kc-shine::after {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(115deg, transparent 40%, rgba(255,255,255,0.22) 50%, transparent 60%);
+  transform: translateX(-60%);
+  animation: kc-shine 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes kc-shine {
+  0%, 70% { transform: translateX(-60%); }
+  100% { transform: translateX(60%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kc-shine::after { animation: none; }
+}
