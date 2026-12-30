@@ -1322,16 +1322,26 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
             <div className="pointer-events-none absolute inset-[10px] rounded-[108px] border border-amber-300/20" />
             {/* Koloda va ochiq kozir karta */}
             {trumpCard && (
-              <div className="absolute left-[16%] bottom-[27%] z-10 flex flex-col items-center pointer-events-none select-none">
-                <div className="relative w-[104px] h-[60px]">
-                  <div className="absolute left-[36px] -top-[8px] rotate-90">
-                    <PlayingCard card={trumpCard} size="sm" isTrump disabled />
-                  </div>
+              <div className="absolute left-[8%] bottom-[11%] z-10 flex flex-col items-center pointer-events-none select-none">
+                <div className="flex items-end gap-2">
                   {deck.length > 1 && (
-                    <div className="absolute left-0 -top-[10px]">
-                      <PlayingCard faceDown size="sm" />
+                    <div className="relative">
+                      <div className="absolute left-[3px] top-[3px]">
+                        <PlayingCard faceDown size="sm" />
+                      </div>
+                      <div className="relative">
+                        <PlayingCard faceDown size="sm" />
+                      </div>
                     </div>
                   )}
+                  <div className="flex flex-col items-center">
+                    <span className="mb-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[9px] font-black uppercase tracking-wider shadow">
+                      Kozir
+                    </span>
+                    <div className={`rotate-[8deg] rounded-xl shadow-[0_0_18px_rgba(251,191,36,0.55)] ${deck.length === 0 ? 'opacity-50 grayscale' : ''}`}>
+                      <PlayingCard card={trumpCard} size="sm" isTrump disabled />
+                    </div>
+                  </div>
                 </div>
                 <span className="mt-1 px-2 py-0.5 rounded-full bg-black/45 border border-amber-300/30 text-amber-100 text-[10px] font-bold tabular-nums">
                   {deck.length > 0 ? `Koloda: ${deck.length}` : 'Koloda tugadi'}
