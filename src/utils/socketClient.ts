@@ -50,6 +50,9 @@ export interface OnlineGameState {
   winningCards: Card[];
   throws: { id: string; playerId: number; cards: Card[]; beatenPrevious: boolean }[];
   roundNumber: number;
+  /** Joriy navbat tugashiga qolgan vaqt (ms); bot navbatida null */
+  turnRemainingMs: number | null;
+  turnTimeMs: number;
 }
 
 class MultiplayerClient {

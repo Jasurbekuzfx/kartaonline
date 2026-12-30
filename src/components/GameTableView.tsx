@@ -186,6 +186,9 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
 
   const [onlineState, setOnlineState] = useState<OnlineGameState | null>(null);
   const prevOnlineRef = useRef<OnlineGameState | null>(null);
+  // Navbat taymeri (online): mahalliy soat bo'yicha tugash vaqti
+  const [turnDeadline, setTurnDeadline] = useState<number | null>(null);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
   // Online o'yinda xona sozlamalari serverdan keladi
   const playerCount = onlineState?.playerCount ?? playerCountProp;
   const isPairMode = onlineState ? onlineState.isPairMode : isPairModeProp;
@@ -891,6 +894,9 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     prevOnlineRef.current = st;
 
     setOnlineState(st);
+    setTurnDeadline(
+      st.turnRemainingMs !== null ? Date.now() + st.turnRemainingMs : null
+    );
     setPlayers(localPlayers);
     setDeck(
       Array.from({ length: st.deckCount }, (_, i) => ({
@@ -922,6 +928,20 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     setIsMatchOver(st.phase === 'matchOver');
     setRoundNumber(st.roundNumber);
   };
+
+  useEffect(() => {
+    if (turnDeadline === null) return;
+    setNowTick(Date.now());
+    const id = window.setInterval(() => setNowTick(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [turnDeadline]);
+
+  // Xato/ogohlantirish yozuvi bir necha soniyadan keyin o'zi yo'qoladi
+  useEffect(() => {
+    if (!errorBanner) return;
+    const id = window.setTimeout(() => setErrorBanner(null), 3500);
+    return () => window.clearTimeout(id);
+  }, [errorBanner]);
 
   const applyOnlineStateRef = useRef(applyOnlineState);
   applyOnlineStateRef.current = applyOnlineState;
@@ -1011,6 +1031,14 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
   const humanCardCount = humanPlayer ? humanPlayer.hand.length : 0;
   const isHumanActiveTurn =
     turnIndex === 0 && !isResolvingTrick && !showRoundModal && humanCardCount > 0;
+
+  const turnTimeMs = onlineState?.turnTimeMs ?? 30000;
+  const turnLeftMs =
+    isOnline && turnDeadline !== null && !isResolvingTrick && !showRoundModal
+      ? Math.max(0, turnDeadline - nowTick)
+      : null;
+  const turnLeftSec = turnLeftMs !== null ? Math.ceil(turnLeftMs / 1000) : null;
+  const turnLow = turnLeftSec !== null && turnLeftSec <= 5;
 
   const ourScore =
     players.length > 0
@@ -1439,7 +1467,26 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
           {isHumanActiveTurn
             ? 'Navbat: Sizda'
             : `Navbat: ${players[turnIndex]?.name || 'Yakunlanmoqda...'}`}
+          {turnLeftSec !== null && (
+            <span
+              className={`ml-1 tabular-nums ${turnLow ? 'text-rose-300' : 'text-amber-100/80'}`}
+            >
+              · {turnLeftSec}s
+            </span>
+          )}
         </div>
+
+        {/* Navbat taymeri chizig'i */}
+        {turnLeftMs !== null && (
+          <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-[width] duration-300 ease-linear ${
+                turnLow ? 'bg-rose-400' : isHumanActiveTurn ? 'bg-amber-300' : 'bg-sky-400/70'
+              }`}
+              style={{ width: `${(turnLeftMs / turnTimeMs) * 100}%` }}
+            />
+          </div>
+        )}
 
         <motion.button
           type="button"

@@ -59,6 +59,10 @@ interface RoomGame {
   throws: Throw[];
   roundNumber: number;
   timer: ReturnType<typeof setTimeout> | null;
+  /** Joriy navbat tugaydigan vaqt (ms) — faqat odam o'yinchi navbatida */
+  turnDeadline: number | null;
+  /** Qaysi navbat uchun deadline qo'yilgani (raund:yurish:o'yinchi) */
+  deadlineKey: string;
   cleanupTimer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -78,6 +82,8 @@ const BOT_PROFILES = [
   { name: 'Sardor', avatar: 'sardor' },
 ];
 const BOT_DELAY_MS = 900;
+/** Har bir yurish uchun beriladigan vaqt */
+export const TURN_TIME_MS = 30_000;
 const TRICK_RESOLVE_MS = 1300;
 const EMPTY_ROOM_TTL_MS = 30_000;
 
@@ -250,6 +256,8 @@ export class OnlineGameManager {
       throws: [],
       roundNumber: 1,
       timer: null,
+      turnDeadline: null,
+      deadlineKey: '',
       cleanupTimer: null,
     };
   }
@@ -411,10 +419,55 @@ export class OnlineGameManager {
     this.broadcast(g);
   }
 
+  /** Odam o'yinchi navbatiga deadline qo'yish (bir navbat uchun bir marta) */
+  private ensureTurnDeadline(g: RoomGame) {
+    const seat = g.seats[g.turn];
+    if (g.phase !== 'playing' || !seat || seat.isBot || seat.hand.length === 0) {
+      g.turnDeadline = null;
+      g.deadlineKey = '';
+      return;
+    }
+    const key = `${g.roundNumber}:${g.lead}:${g.throws.length}:${g.turn}`;
+    if (g.deadlineKey !== key || g.turnDeadline === null) {
+      g.deadlineKey = key;
+      g.turnDeadline = Date.now() + TURN_TIME_MS;
+    }
+  }
+
+  /** Navbatdagi o'yinchi uchun taymer: bot yuradi yoki odamning vaqti tugaydi */
   private scheduleBot(g: RoomGame) {
     if (g.phase !== 'playing') return;
     const seat = g.seats[g.turn];
-    if (!seat || !seat.isBot || seat.hand.length === 0) return;
+    if (!seat || seat.hand.length === 0) return;
+
+    if (!seat.isBot) {
+      this.ensureTurnDeadline(g);
+      this.clearTimer(g);
+      const key = g.deadlineKey;
+      const wait = Math.max(0, (g.turnDeadline ?? Date.now()) - Date.now());
+      g.timer = setTimeout(() => {
+        g.timer = null;
+        const p = g.seats[g.turn];
+        if (g.phase !== 'playing' || g.deadlineKey !== key || !p || p.isBot) return;
+        // Vaqt tugadi: o'yinchi o'rniga avtomatik yurish
+        const isLeading = g.throws.length === 0;
+        const move = chooseBotMove(
+          p.hand,
+          isLeading,
+          isLeading ? null : g.winningCards,
+          g.throws.flatMap((t) => t.cards),
+          g.trumpSuit,
+          'ortacha',
+          this.maxLeadCount(g)
+        );
+        if (move.length > 0) {
+          if (p.userId) this.sendError(p.userId, 'Vaqt tugadi — avtomatik yurildi');
+          this.applyPlay(g, g.turn, move);
+        }
+      }, wait);
+      return;
+    }
+
     this.clearTimer(g);
     g.timer = setTimeout(() => {
       g.timer = null;
@@ -458,6 +511,9 @@ export class OnlineGameManager {
   }
 
   private broadcast(g: RoomGame) {
+    this.ensureTurnDeadline(g);
+    const turnRemainingMs =
+      g.turnDeadline !== null ? Math.max(0, g.turnDeadline - Date.now()) : null;
     g.seats.forEach((seat, mySeat) => {
       if (seat.isBot || !seat.userId) return;
       const sid = this.userSockets.get(seat.userId);
@@ -490,6 +546,8 @@ export class OnlineGameManager {
         winningCards: g.winningCards,
         throws: g.throws,
         roundNumber: g.roundNumber,
+        turnRemainingMs,
+        turnTimeMs: TURN_TIME_MS,
       });
     });
   }
