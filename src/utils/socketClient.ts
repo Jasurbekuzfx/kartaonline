@@ -33,6 +33,17 @@ export interface OnlineSeatView {
   teamId?: number;
 }
 
+export interface PublicRoomInfo {
+  roomId: string;
+  name: string;
+  playerCount: 2 | 3 | 4;
+  isPairMode: boolean;
+  difficulty: 'oson' | 'ortacha' | 'kuchli';
+  humans: number;
+  freeSeats: number;
+  started: boolean;
+}
+
 export interface OnlineGameState {
   roomId: string;
   phase: 'waiting' | 'playing' | 'resolving' | 'roundOver' | 'matchOver';
@@ -167,6 +178,20 @@ class MultiplayerClient {
   }
 
   /** Xonadagi boshqa o'yinchilardan kelgan chat xabarlariga obuna bo'lish */
+  /** Serverdagi ochiq xonalar ro'yxatini kuzatish */
+  public subscribeRooms(handler: (rooms: PublicRoomInfo[]) => void): () => void {
+    if (!this.socket) return () => {};
+    const socket = this.socket;
+    const request = () => socket.emit('rooms:get');
+    socket.on('rooms:list', handler);
+    socket.on('connect', request);
+    request();
+    return () => {
+      socket.off('rooms:list', handler);
+      socket.off('connect', request);
+    };
+  }
+
   public subscribeChat(handler: (msg: RealtimeChatMessage) => void): () => void {
     if (!this.socket) return () => {};
     const socket = this.socket;

@@ -43,6 +43,8 @@ interface Throw {
 
 interface RoomGame {
   roomId: string;
+  /** Lobbyda ko'rinadigan xona nomi */
+  name: string;
   playerCount: 2 | 3 | 4;
   isPairMode: boolean;
   difficulty: BotDifficulty;
@@ -66,8 +68,20 @@ interface RoomGame {
   cleanupTimer: ReturnType<typeof setTimeout> | null;
 }
 
+export interface PublicRoomInfo {
+  roomId: string;
+  name: string;
+  playerCount: 2 | 3 | 4;
+  isPairMode: boolean;
+  difficulty: BotDifficulty;
+  humans: number;
+  freeSeats: number;
+  started: boolean;
+}
+
 export interface JoinPayload {
   roomId: string;
+  roomName?: string;
   userId: string;
   name: string;
   photoUrl: string | null;
@@ -169,6 +183,7 @@ export class OnlineGameManager {
       const humans = g.seats.filter((s) => !s.isBot && s.userId);
       if (humans.length === 0) {
         this.scheduleCleanup(g);
+        this.scheduleRoomList();
         continue;
       }
       if (g.hostUserId === userId) g.hostUserId = humans[0].userId!;
@@ -240,6 +255,7 @@ export class OnlineGameManager {
     const playerCount = [2, 3, 4].includes(p.playerCount) ? p.playerCount : 4;
     return {
       roomId: p.roomId,
+      name: String(p.roomName || p.roomId).trim().slice(0, 24) || p.roomId,
       playerCount,
       isPairMode: Boolean(p.isPairMode) && playerCount === 4,
       difficulty: p.difficulty || 'ortacha',
@@ -498,6 +514,7 @@ export class OnlineGameManager {
       if (!g.seats.some((s) => !s.isBot && s.userId)) {
         this.clearTimer(g);
         this.rooms.delete(g.roomId);
+        this.scheduleRoomList();
       }
       g.cleanupTimer = null;
     }, EMPTY_ROOM_TTL_MS);
@@ -510,7 +527,55 @@ export class OnlineGameManager {
     if (sid) this.io.to(sid).emit('game:error', message);
   }
 
+  // ---------- Ochiq xonalar ro'yxati ----------
+
+  private roomListTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Lobby uchun: ichida kamida bitta odam bor xonalar */
+  listRooms(): PublicRoomInfo[] {
+    const out: PublicRoomInfo[] = [];
+    for (const g of this.rooms.values()) {
+      const humans = g.seats.filter((s) => !s.isBot && s.userId).length;
+      if (humans === 0) continue;
+      const freeSeats =
+        g.phase === 'waiting'
+          ? g.playerCount - g.seats.length
+          : g.seats.filter((s) => s.isBot).length;
+      out.push({
+        roomId: g.roomId,
+        name: g.name,
+        playerCount: g.playerCount,
+        isPairMode: g.isPairMode,
+        difficulty: g.difficulty,
+        humans,
+        freeSeats,
+        started: g.phase !== 'waiting',
+      });
+    }
+    // Avval kutayotgan va bo'sh joyi borlar
+    return out.sort(
+      (a, b) =>
+        Number(a.started) - Number(b.started) ||
+        Number(b.freeSeats > 0) - Number(a.freeSeats > 0) ||
+        b.humans - a.humans
+    );
+  }
+
+  sendRoomList(socketId: string) {
+    this.io.to(socketId).emit('rooms:list', this.listRooms());
+  }
+
+  /** Ko'p o'zgarishni bitta yuborishga yig'ish */
+  private scheduleRoomList() {
+    if (this.roomListTimer) return;
+    this.roomListTimer = setTimeout(() => {
+      this.roomListTimer = null;
+      this.io.emit('rooms:list', this.listRooms());
+    }, 400);
+  }
+
   private broadcast(g: RoomGame) {
+    this.scheduleRoomList();
     this.ensureTurnDeadline(g);
     const turnRemainingMs =
       g.turnDeadline !== null ? Math.max(0, g.turnDeadline - Date.now()) : null;

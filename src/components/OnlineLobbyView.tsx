@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ChevronLeft,
   Users,
@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { AvatarIllustration } from './AvatarIllustration';
-import { RemotePlayerProfile } from '../utils/socketClient';
+import { multiplayerClient, PublicRoomInfo, RemotePlayerProfile } from '../utils/socketClient';
 
 export interface OnlineRoom {
   id: string;
@@ -30,14 +30,19 @@ interface OnlineLobbyViewProps {
   onQuickMatch: () => void;
 }
 
-const INITIAL_ROOMS: OnlineRoom[] = [
-  { id: '2841', name: 'Toshkent', currentPlayers: 3, maxPlayers: 4, modeLabel: 'Oddiy o‘yin' },
-  { id: '3109', name: 'Samarqand', currentPlayers: 2, maxPlayers: 4, modeLabel: 'Oddiy o‘yin' },
-  { id: '4512', name: 'Buxoro', currentPlayers: 3, maxPlayers: 4, modeLabel: 'Tezkor o‘yin' },
-  { id: '1984', name: 'Andijon', currentPlayers: 1, maxPlayers: 4, modeLabel: 'Oddiy o‘yin' },
-  { id: '6203', name: 'Namangan', currentPlayers: 3, maxPlayers: 4, modeLabel: 'Tezkor o‘yin' },
-  { id: '7740', name: 'Farg‘ona', currentPlayers: 2, maxPlayers: 4, modeLabel: 'Juftlik (2x2)', isPairMode: true },
-];
+const MODE_LABEL = (r: PublicRoomInfo): OnlineRoom['modeLabel'] =>
+  r.isPairMode ? 'Juftlik (2x2)' : r.difficulty === 'kuchli' ? 'Tezkor o‘yin' : 'Oddiy o‘yin';
+
+/** Server xona kalitidan ("Xona #ABC123") lobby kodini ajratish */
+const toLobbyRoom = (r: PublicRoomInfo): OnlineRoom => ({
+  id: r.roomId.replace(/^Xona #/, ''),
+  name: r.name,
+  currentPlayers: r.humans,
+  maxPlayers: r.playerCount,
+  modeLabel: MODE_LABEL(r),
+  isPairMode: r.isPairMode,
+});
+
 
 export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
   initialTab = 'xonalar',
@@ -49,7 +54,9 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
   onQuickMatch,
 }) => {
   const [activeTab, setActiveTab] = useState<'xonalar' | 'dostlar'>(initialTab);
-  const [rooms, setRooms] = useState<OnlineRoom[]>(INITIAL_ROOMS);
+  const [rooms, setRooms] = useState<PublicRoomInfo[] | null>(null);
+
+  useEffect(() => multiplayerClient.subscribeRooms(setRooms), []);
   const [copied, setCopied] = useState(false);
   const [friendCodeInput, setFriendCodeInput] = useState('');
   const [inviteToast, setInviteToast] = useState<string | null>(null);
@@ -83,7 +90,6 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
       modeLabel: newRoomMode,
       isPairMode: newRoomMode === 'Juftlik (2x2)' && newRoomPlayers === 4,
     };
-    setRooms([created, ...rooms.filter((r) => r.id !== created.id)]);
     setShowCreateModal(false);
     onJoinRoom(created);
   };
@@ -138,7 +144,7 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
               : 'text-slate-300 hover:text-white'
           }`}
         >
-          Xonalar
+          Xonalar{rooms ? ` (${rooms.length})` : ""}
         </button>
         <button
           type="button"
@@ -163,41 +169,59 @@ export const OnlineLobbyView: React.FC<OnlineLobbyViewProps> = ({
       {/* Content Area */}
       {activeTab === 'xonalar' ? (
         <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">
-          {rooms.map((room) => (
-            <div
-              key={room.id}
-              className="px-3.5 py-2.5 rounded-xl btn-navy-panel flex items-center justify-between gap-2"
-            >
-              <div className="min-w-0">
-                <h3 className="text-white font-bold text-base leading-snug truncate">
-                  {room.name}
-                </h3>
-                <div className="flex items-center gap-3 text-xs text-slate-300 mt-0.5">
-                  <span className="inline-flex items-center gap-1 tabular-nums font-medium">
-                    <Users className="w-3.5 h-3.5 text-slate-400" />
-                    {
-                      onlinePlayers.filter((p) => p.roomId === `Xona #${room.id}`)
-                        .length
-                    }
-                    /{room.maxPlayers}
-                  </span>
-                  <span aria-hidden="true" className="text-slate-600">·</span>
-                  <span className="inline-flex items-center gap-1 text-slate-300">
-                    <span className="text-red-400">♦</span>
-                    {room.modeLabel}
-                  </span>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onJoinRoom(room)}
-                className="px-4 py-1.5 rounded-lg btn-green-glossy text-white font-bold text-xs tracking-wide shrink-0 cursor-pointer"
-              >
-                Kirish
-              </button>
+          {rooms === null && (
+            <p className="text-center text-slate-400 text-sm py-10">Xonalar yuklanmoqda…</p>
+          )}
+          {rooms?.length === 0 && (
+            <div className="text-center py-10 px-4">
+              <p className="text-slate-200 font-bold text-sm">Hozircha ochiq xona yo‘q</p>
+              <p className="text-slate-400 text-xs mt-1">
+                Yangi xona yarating yoki “Tezkor o‘yin”ni bosing — boshqalar sizni shu yerda ko‘radi.
+              </p>
             </div>
-          ))}
+          )}
+          {rooms?.map((info) => {
+            const room = toLobbyRoom(info);
+            const canJoin = info.freeSeats > 0;
+            return (
+              <div
+                key={info.roomId}
+                className="px-3.5 py-2.5 rounded-xl btn-navy-panel flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <h3 className="text-white font-bold text-base leading-snug truncate">
+                    {room.name}
+                  </h3>
+                  <div className="flex items-center gap-2 text-xs text-slate-300 mt-0.5 flex-wrap">
+                    <span className="inline-flex items-center gap-1 tabular-nums font-medium">
+                      <Users className="w-3.5 h-3.5 text-slate-400" />
+                      {info.humans}/{info.playerCount}
+                    </span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="text-red-400">♦</span>
+                      {room.modeLabel}
+                    </span>
+                    <span aria-hidden="true" className="text-slate-600">·</span>
+                    <span className={info.started ? 'text-amber-300' : 'text-emerald-300'}>
+                      {info.started ? 'O‘yin ketmoqda' : 'Kutilmoqda'}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!canJoin}
+                  onClick={() => onJoinRoom(room)}
+                  className={`px-4 py-1.5 rounded-lg text-white font-bold text-xs tracking-wide shrink-0 ${
+                    canJoin ? 'btn-green-glossy cursor-pointer' : 'btn-navy-panel opacity-60 cursor-not-allowed'
+                  }`}
+                >
+                  {!canJoin ? 'To‘la' : info.started ? 'Qo‘shilish' : 'Kirish'}
+                </button>
+              </div>
+            );
+          })}
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto space-y-2 pr-0.5">

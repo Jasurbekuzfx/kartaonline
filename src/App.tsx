@@ -70,6 +70,7 @@ export default function App() {
   const [playerCount, setPlayerCount] = useState<2 | 3 | 4>(4);
   const [isPairMode, setIsPairMode] = useState<boolean>(false);
   const [roomTitle, setRoomTitle] = useState<string>('Xona 2841');
+  const [roomName, setRoomName] = useState<string>('');
   const [isOnlineGame, setIsOnlineGame] = useState<boolean>(false);
 
   // Connect to Real-Time Socket.IO Server on Mount
@@ -119,6 +120,7 @@ export default function App() {
     setIsPairMode(Boolean(room.isPairMode));
     setDifficulty(room.modeLabel === 'Tezkor o‘yin' ? 'kuchli' : 'ortacha');
     setRoomTitle(title);
+    setRoomName(room.name);
     multiplayerClient.joinRoom(playerName, playerPhotoUrl, title);
     setIsOnlineGame(true);
     setScreen('GAME_TABLE');
@@ -126,6 +128,7 @@ export default function App() {
 
   const handleQuickOnlineMatch = () => {
     const title = 'Xona #TEZKOR';
+    setRoomName('Tezkor o‘yin');
     setPlayerCount(4);
     setIsPairMode(false);
     setDifficulty('ortacha');
@@ -209,6 +212,7 @@ export default function App() {
               {screen === 'GAME_TABLE' && (
                 <GameTableView
                   roomTitle={roomTitle}
+                  roomName={roomName}
                   playerName={playerName}
                   playerPhotoUrl={playerPhotoUrl}
                   onlinePlayers={onlinePlayers}

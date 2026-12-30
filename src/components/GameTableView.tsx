@@ -69,6 +69,7 @@ interface ChatMessage {
 
 interface GameTableViewProps {
   roomTitle: string;
+  roomName?: string;
   playerName: string;
   playerPhotoUrl: string | null;
   onlinePlayers: RemotePlayerProfile[];
@@ -132,6 +133,7 @@ const AnimatedScoreCounter: React.FC<{ value: number; suffix?: string }> = ({
 
 export const GameTableView: React.FC<GameTableViewProps> = ({
   roomTitle,
+  roomName,
   playerName,
   playerPhotoUrl,
   onlinePlayers,
@@ -961,6 +963,7 @@ export const GameTableView: React.FC<GameTableViewProps> = ({
     const join = () =>
       multiplayerClient.emitGame('game:join', {
         roomId: roomTitle,
+        roomName,
         name: playerName || 'Javohir',
         photoUrl: playerPhotoUrl,
         playerCount,

@@ -186,6 +186,7 @@ async function startServer() {
     );
 
     // ---------- Online o'yin ----------
+    socket.on('rooms:get', () => games.sendRoomList(socket.id));
     socket.on('game:join', (payload: JoinPayload) => games.join(socket.id, payload));
     socket.on('game:leave', (p: { userId: string; roomId: string }) => {
       if (p?.userId && games.ownsSocket(p.userId, socket.id)) games.leave(p.userId, p.roomId);
